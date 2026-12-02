@@ -131,9 +131,18 @@ completions, man page, examples and linked documentation under
 reports. The distributed `pam/swaywardlock` is reference material, **not an installed PAM service**.
 No NixOS module is supplied; the overlay is `overlays.default`.
 
-On NixOS, add the package to your system configuration and let NixOS generate the PAM stack:
+On NixOS, follow your system's `nixpkgs` on the flake input (so swaywardlock links against the
+same `glibc` as the host's `/run/opengl-driver` EGL/Mesa drivers), add the package to your system
+configuration, and let NixOS generate the PAM stack:
 
 ```nix
+# flake.nix
+inputs.swaywardlock = {
+  url = "github:swayward-wm/swaywardlock";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+
+# configuration.nix
 { inputs, pkgs, ... }: {
   environment.systemPackages = [ inputs.swaywardlock.packages.${pkgs.stdenv.hostPlatform.system}.default ];
   security.pam.services.swaywardlock = {};
