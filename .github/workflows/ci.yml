@@ -4,9 +4,35 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   gate:
+    name: fast gate & nix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - uses: DeterminateSystems/magic-nix-cache-action@main
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: stable-${{ hashFiles('flake.lock') }}
+      - name: Fast gate
+        run: nix develop -c contrib/gate --fast
+      - name: Check flake formatting
+        run: nix fmt -- --check flake.nix
+      - name: Build and check the debug Nix package
+        run: nix flake check --print-build-logs --max-jobs 2 --cores 2
+
+  e2e-sway:
+    name: headless sway e2e & slow gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     container:
@@ -26,8 +52,7 @@ jobs:
           # Fedora ships sway with cap_sys_nice; the CI container may not grant it, so exec fails
           # with EPERM. The tests do not need realtime scheduling.
           setcap -r /usr/bin/sway
-          rustup-init -y --default-toolchain stable --profile minimal -c clippy
-          ~/.cargo/bin/rustup toolchain install nightly --profile minimal -c rustfmt
+          rustup-init -y --default-toolchain stable --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -36,9 +61,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: cargo-${{ hashFiles('Cargo.lock') }}
-      - name: Fast gate
-        run: contrib/gate --fast
-      - name: Slow gate
+      - name: Slow gate (real PAM, headless sway e2e, release scan)
         env:
           E2E_JOBS: "4"
         run: contrib/gate --slow

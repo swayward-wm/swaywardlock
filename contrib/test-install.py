@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 SCRIPT = Path(__file__).with_name("install")
+ORIG_PATH = os.environ.get("PATH", os.defpath)
 
 
 def load():
@@ -272,7 +273,7 @@ class InstallerTests(unittest.TestCase):
         for name in ("README.md", "LICENSE", "docs", "examples", "contrib"):
             (repo / name).symlink_to(self.installer.REPO / name)
         for tool in ("sh", "rm", "env", "flock", "timeout", "cp", "mkdir", "python3"):
-            real = shutil.which(tool, path=os.defpath)
+            real = shutil.which(tool, path=os.defpath) or shutil.which(tool, path=ORIG_PATH)
             self.assertIsNotNone(real, f"fixture requires {tool}")
             (self.tools / tool).symlink_to(real)
         self.tool("cargo", 'mkdir -p "$CARGO_TARGET_DIR/release"; cp "$BUILD_BINARY" "$CARGO_TARGET_DIR/release/swaywardlock"')

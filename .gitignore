@@ -6,3 +6,4 @@ __pycache__/
 /contrib/pkg/
 /contrib/*.pkg.tar.*
 .pytest_cache/
+.direnv

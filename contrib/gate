@@ -49,7 +49,11 @@ release_scan() {
 }
 
 if [ "$mode" != --slow ]; then
-    step fmt cargo +nightly fmt --check
+    fmt_cmd=(cargo fmt --check)
+    if command -v rustup >/dev/null 2>&1 && rustup toolchain list 2>/dev/null | grep -q '^nightly'; then
+        fmt_cmd=(cargo +nightly fmt --check)
+    fi
+    step fmt "${fmt_cmd[@]}"
     step clippy-default env CARGO_TARGET_DIR="$normal_target" cargo clippy --all-targets -- -D warnings
     step clippy-test-auth cargo clippy --all-targets --features test-auth -- -D warnings
     step test-default env CARGO_TARGET_DIR="$normal_target" cargo test
