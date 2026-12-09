@@ -21,6 +21,9 @@ pub struct Inputs {
     /// True when the field has non-empty input (masked password or literal `visible_text`), so
     /// `fade-on-empty` keeps the field visible even when `len == 0`.
     pub has_input: bool,
+    /// True when displaying literal `visible_text` instead of masked dots; warps dots to 0
+    /// immediately rather than holding prior masked dots while `checking && check_text_empty`.
+    pub suppress_dots: bool,
     /// Authenticating right now.
     pub checking: bool,
     /// The check text is empty (dots then stay while checking).
@@ -252,6 +255,10 @@ impl FieldAnim {
     }
 
     fn update_dots(&mut self, i: &Inputs, clock: &Clock, anims: &Animations) {
+        if i.suppress_dots {
+            self.dots.warp(0.);
+            return;
+        }
         if self.dots.goal == i.len as f64 {
             return;
         }
@@ -371,6 +378,7 @@ mod tests {
             fade_on_empty: Some(2000),
             len: 0,
             has_input: false,
+            suppress_dots: false,
             checking: false,
             check_text_empty: true,
             width: 100.,
@@ -427,6 +435,7 @@ mod tests {
             fade_on_empty: Some(2000),
             len: 0,
             has_input: true,
+            suppress_dots: true,
             text_width: Some(150.),
             ..inputs()
         };
@@ -450,6 +459,30 @@ mod tests {
         r.at(12_100, &empty);
         r.at(12_250, &empty);
         assert_eq!(r.anim.alpha(), 0.);
+    }
+
+    #[test]
+    fn visible_text_clears_prior_masked_dots_even_while_checking() {
+        let mut r = Rig::new(anims(100));
+        // Type 3 masked characters so 3 dots are settled.
+        r.at(1000, &Inputs { len: 3, ..inputs() });
+        r.at(1200, &Inputs { len: 3, ..inputs() });
+        assert_eq!(r.anim.dots(), 3.);
+
+        // Transitioning into checking with check_text_empty and visible_text (suppress_dots)
+        // must warp prior masked dots to 0 immediately instead of holding them.
+        r.at(
+            1250,
+            &Inputs {
+                len: 0,
+                has_input: true,
+                suppress_dots: true,
+                checking: true,
+                check_text_empty: true,
+                ..inputs()
+            },
+        );
+        assert_eq!(r.anim.dots(), 0.);
     }
 
     #[test]

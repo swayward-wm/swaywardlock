@@ -462,10 +462,17 @@ impl WidgetCanvas {
         let output = self.size.to_f64();
         self.rects.clear();
         self.input_field_index = None;
-        for &i in &chosen {
+        for (&i, slot) in chosen.iter().zip(&self.cache) {
             if let Widget::InputField(_) = &widgets[i] {
                 if self.input_field_index.is_none() {
                     self.input_field_index = Some(i);
+                }
+            }
+            if let (Widget::InputField(f), Cached::InputField(c)) = (&widgets[i], slot) {
+                // Do not expose a hit-test rect for a faded-out / starts-hidden input field
+                // until it becomes visible in `draw`.
+                if f.fade_on_empty.is_some() && c.anim.alpha() <= 0. {
+                    continue;
                 }
             }
             if let Some(rect) = initial_widget_rect(&widgets[i], output, self.scale) {
@@ -1508,17 +1515,15 @@ fn draw_input_field(
         _ => None,
     };
 
-    let anim_len = if auth.visible_text.is_some() {
-        0
-    } else {
-        auth.password_len
-    };
+    let suppress_dots = auth.visible_text.is_some();
+    let anim_len = if suppress_dots { 0 } else { auth.password_len };
     let has_input = anim_len > 0 || auth.visible_text.is_some_and(|t| !t.is_empty());
     c.anim.update(
         &Inputs {
             fade_on_empty: f.fade_on_empty,
             len: anim_len,
             has_input,
+            suppress_dots,
             checking: auth.auth == AuthState::Validating,
             check_text_empty: f.check.text.is_empty(),
             width: config_size.w,
@@ -1873,6 +1878,7 @@ mod tests {
 
         let mut field = InputField {
             size: (Length::Px(300.), Length::Px(50.)),
+            fade_on_empty: None,
             common: common(HAlign::Center, VAlign::Center, 0., -20.),
             ..InputField::default()
         };
@@ -2000,5 +2006,30 @@ mod tests {
                 (480., 40.).into()
             )
         );
+    }
+
+    #[test]
+    fn hidden_fade_on_empty_input_field_has_no_rect_on_layout_or_relayout() {
+        let mut canvas = WidgetCanvas::new();
+        canvas.size = Size::from((1280, 800));
+        canvas.scale = 1.5;
+
+        let field = InputField {
+            size: (Length::Px(300.), Length::Px(50.)),
+            fade_on_empty: Some(2000),
+            ..InputField::default()
+        };
+        let widgets = vec![Widget::InputField(field)];
+
+        // Fresh FieldAnim starts at alpha 0 with fade_on_empty: must not expose a hit-test rect.
+        canvas.layout(&widgets, &OutputInfo::default());
+        assert_eq!(canvas.input_field_rect(), None);
+        assert_eq!(canvas.widget_rect(0), None);
+
+        // Relayout (e.g. scale change) preserving the hidden FieldAnim also keeps rect as None.
+        canvas.scale = 2.0;
+        canvas.layout(&widgets, &OutputInfo::default());
+        assert_eq!(canvas.input_field_rect(), None);
+        assert_eq!(canvas.widget_rect(0), None);
     }
 }
