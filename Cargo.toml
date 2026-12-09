@@ -26,7 +26,7 @@ zeroize = "1.8"
 
 [package]
 name = "swaywardlock"
-version = "26.10.0-beta.2"
+version = "26.10.0-beta.3"
 description = "Screen locker for the swayward-wm family"
 authors = ["Martin Trojer"]
 license = "GPL-3.0-or-later"
