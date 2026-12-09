@@ -19,7 +19,7 @@ pangocairo = "0.21.5"
 smithay = { version = "0.7.0", default-features = false, features = ["renderer_gl"] }
 tempfile = "3"
 tracing = "0.1"
-wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
 wayland-client = "0.31"
 wayland-egl = "0.32"
 zeroize = "1.8"

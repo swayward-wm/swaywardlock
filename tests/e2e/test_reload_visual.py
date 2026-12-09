@@ -36,7 +36,7 @@ def _start(env, name, config, *, validate=False, debug=False, no_fade=True):
         env.path('validate-' + log).write_bytes(result.stdout + result.stderr)
         assert result.returncode == 0, f'{name} config does not validate: {result.stderr!r}'
     locker = env.locker(config, args=['--no-fade-in'] if no_fade else [],
-                        env={'RUST_LOG': 'swaywardlock=debug'} if debug else None, log=log)
+                        env={'RUST_LOG': 'swaywardlock=debug,swayward_ui=debug'} if debug else None, log=log)
     locker.wait_locked(name)
     return locker
 
