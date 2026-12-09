@@ -4,7 +4,7 @@
 
 > The ring got a glow-up.
 
-![A large glowing ring and clock over a blurred wallpaper, rendered by swaywardlock](docs/screenshots/ring.png)
+![Animated demo of swaywardlock: lock fades in, glowing ring pulses and sweeps as you type, bounces red on a wrong password, and fades back out on unlock](docs/screenshots/ring-demo.webp)
 
 A modern lock screen that keeps swaylock's contract. It runs on any compositor with `ext-session-lock-v1` and working EGL/OpenGL ES, and it follows swaylock's `-f`, `--ready-fd` and SIGUSR1 conventions — so it drops into the swayidle line you already have.
 
