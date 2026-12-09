@@ -288,13 +288,9 @@ fn quantise(c: Color) -> Color {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
-    use smithay_client_toolkit::seat::keyboard::Keysym;
-
     use super::*;
-    use crate::config::{self, AnimationCurve, AnimationKind, EasingParams, General, RingStyle};
-    use crate::state::LockState;
+    use crate::config::{self, AnimationCurve, AnimationKind, EasingParams, RingStyle};
+    use crate::state::{AuthView, InputState};
 
     fn linear(ms: u32) -> config::Animation {
         config::Animation {
@@ -333,7 +329,7 @@ mod tests {
         anim: RingAnim,
         cfg: Animations,
         ring: RingIndicator,
-        state: LockState,
+        state: AuthView<'static>,
     }
 
     impl Rig {
@@ -343,7 +339,7 @@ mod tests {
                 anim: RingAnim::default(),
                 cfg,
                 ring: ring_cfg(),
-                state: LockState::new(&General::default()),
+                state: AuthView::default(),
             }
         }
 
@@ -353,8 +349,28 @@ mod tests {
             self.anim.update(&self.ring, &frame, &self.clock, &self.cfg);
         }
 
-        fn key(&mut self, k: Keysym) {
-            self.state.on_key(k, Some("a"), false, Instant::now());
+        fn letter(&mut self) {
+            self.state.input = InputState::Letter;
+            self.state.auth = AuthState::Idle;
+        }
+
+        fn clear(&mut self) {
+            self.state.input = InputState::Clear;
+            self.state.auth = AuthState::Idle;
+        }
+
+        fn submit(&mut self) {
+            self.state.auth = AuthState::Validating;
+            self.state.input = InputState::Idle;
+        }
+
+        fn fail(&mut self) {
+            self.state.auth = AuthState::Invalid;
+            self.state.input = InputState::Idle;
+        }
+
+        fn idle(&mut self) {
+            self.state.input = InputState::Idle;
         }
 
         fn look(&self) -> Look {
@@ -377,7 +393,7 @@ mod tests {
         let cleared = r.ring.colors.inside.cleared;
         assert_eq!(r.look().inside, quantise(input));
         assert!(!r.anim.animating());
-        r.key(Keysym::Escape);
+        r.clear();
         r.at(1000);
         assert_eq!(r.look().inside, quantise(input));
         assert!(r.anim.animating());
@@ -393,13 +409,13 @@ mod tests {
         let mut r = Rig::new(anims(100));
         r.ring.idle_visible = true;
         r.at(1000);
-        r.key(Keysym::a);
+        r.letter();
         r.state.highlight_start = 2000;
         r.at(1000);
         // First highlight: drawn where it lands, no sweep.
         assert_eq!(r.look().highlight.unwrap().0, 2000.);
         assert!(r.look().trail.is_none());
-        r.key(Keysym::a);
+        r.letter();
         r.state.highlight_start = 100;
         r.at(1000);
         r.at(1050);
@@ -413,7 +429,7 @@ mod tests {
         assert_eq!(r.look().highlight.unwrap().0.rem_euclid(TURN), 100.);
         assert!(r.look().trail.is_none(), "the trail reaches 0");
         // And backwards across 0: 100 -> 1900 is 248 units back.
-        r.key(Keysym::a);
+        r.letter();
         r.state.highlight_start = 1900;
         r.at(1200);
         r.at(1250);
@@ -427,7 +443,7 @@ mod tests {
         r.ring.idle_visible = true;
         r.at(1000);
         assert_eq!(r.anim.offset(&r.ring), 0.);
-        r.state.on_auth_failed(Instant::now());
+        r.fail();
         r.at(1000);
         assert_eq!(r.anim.offset(&r.ring), 0.);
         let bound = 0.08 * r.ring.radius;
@@ -451,7 +467,7 @@ mod tests {
         let mut r = Rig::new(anims(400));
         r.ring.idle_visible = true;
         r.at(1000);
-        r.state.on_auth_failed(Instant::now());
+        r.fail();
         r.at(1000);
         let wrong = r.ring.colors.ring.wrong;
         let start = lerp_color(wrong, Color::new_unpremul(1., 1., 1., 1.), 0.2);
@@ -464,8 +480,7 @@ mod tests {
         r.ring.idle_visible = true;
         r.at(1000);
         assert_eq!(r.look().spinner, None);
-        r.key(Keysym::a);
-        r.key(Keysym::Return);
+        r.submit();
         r.at(1000);
         let a0 = r.look().spinner.unwrap();
         assert_eq!(a0, -PI / 2.);
@@ -473,7 +488,7 @@ mod tests {
         let a1 = r.look().spinner.unwrap();
         assert!((a1 - a0 - PI / 2.).abs() < 0.01, "a quarter turn in 300 ms");
         assert!(r.anim.animating());
-        r.state.on_auth_failed(Instant::now());
+        r.fail();
         r.at(1400);
         assert_eq!(r.look().spinner, None);
         r.at(2000);
@@ -485,7 +500,7 @@ mod tests {
         let mut r = Rig::new(anims(100));
         r.at(1000);
         assert_eq!(r.anim.alpha(), 0.);
-        r.key(Keysym::a);
+        r.letter();
         r.at(1000);
         assert_eq!(r.anim.alpha(), 0.);
         assert_eq!(r.anim.look(&r.ring), None, "nothing to draw at alpha 0");
@@ -496,7 +511,7 @@ mod tests {
         assert_eq!(r.anim.alpha(), 1.);
         assert_eq!(r.look().scale, 1.);
         // The input idle timer hides it: fades out with its last content, unscaled.
-        r.state.tick(Instant::now() + Duration::from_secs(2));
+        r.idle();
         r.at(1200);
         r.at(1250);
         assert!((r.anim.alpha() - 0.5).abs() < 0.01);
@@ -506,13 +521,13 @@ mod tests {
         assert_eq!(r.anim.look(&r.ring), None);
         assert!(!r.anim.animating());
         // Back during a fade-out: fades in again from where it is, without the scale jump.
-        r.key(Keysym::a);
+        r.letter();
         r.at(1400);
         r.at(1500);
-        r.state.tick(Instant::now() + Duration::from_secs(4));
+        r.idle();
         r.at(1600);
         r.at(1650);
-        r.key(Keysym::a);
+        r.letter();
         r.at(1650);
         assert!((r.anim.alpha() - 0.5).abs() < 0.01);
         assert_eq!(r.look().scale, 1.);
@@ -524,25 +539,24 @@ mod tests {
         cfg.off = true;
         let mut r = Rig::new(cfg);
         r.at(1000);
-        r.key(Keysym::a);
+        r.letter();
         r.state.highlight_start = 500;
         r.at(1000);
         assert_eq!(r.anim.alpha(), 1.);
         assert_eq!(r.look().scale, 1.);
-        r.key(Keysym::a);
+        r.letter();
         r.state.highlight_start = 1500;
         r.at(1000);
         assert_eq!(r.look().highlight.unwrap().0.rem_euclid(TURN), 1500.);
         assert!(r.look().trail.is_none());
-        r.key(Keysym::Escape);
+        r.clear();
         r.at(1000);
         assert_eq!(r.look().inside, quantise(r.ring.colors.inside.cleared));
-        r.key(Keysym::a);
-        r.key(Keysym::Return);
+        r.submit();
         r.at(1000);
         assert_eq!(r.look().spinner, None, "no spinner");
         assert_eq!(r.look().ring, quantise(r.ring.colors.ring.verifying));
-        r.state.on_auth_failed(Instant::now());
+        r.fail();
         r.at(1000);
         assert_eq!(r.anim.offset(&r.ring), 0.);
         assert_eq!(
@@ -558,9 +572,9 @@ mod tests {
     fn settled_looks_compare_equal() {
         let mut r = Rig::new(anims(100));
         r.at(1000);
-        r.key(Keysym::a);
+        r.letter();
         r.at(1000);
-        r.key(Keysym::a);
+        r.letter();
         r.at(1010);
         r.at(1500);
         let a = r.anim.look(&r.ring);
@@ -620,7 +634,7 @@ mod tests {
                 let mut t = 1000;
                 r.at(t);
                 for k in 0..300_u32 {
-                    r.key(Keysym::a);
+                    r.letter();
                     r.state.highlight_start = (k * 701) % 2048;
                     let end = t + gap;
                     while t < end {

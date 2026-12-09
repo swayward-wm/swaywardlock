@@ -534,7 +534,7 @@ impl Surface {
                         tex,
                         anim,
                     } = &mut **c;
-                    let now = RingFrame::new(r, state);
+                    let now = RingFrame::new(r, &state.auth_view());
                     let (alpha, shake) = match r.style {
                         RingStyle::Swaylock => {
                             if frame.as_ref() != Some(&now) {
@@ -1331,7 +1331,7 @@ fn draw_input_field(
 ) -> (bool, Option<std::time::Duration>) {
     use crate::render::input_field::{dot_rects, dot_size, Look};
     let fail_shown = state.auth == crate::state::AuthState::Invalid;
-    let look = Look::new(f, state, fail_shown);
+    let look = Look::new(f, &state.auth_view(), fail_shown);
     let config_size =
         Size::<f64, Logical>::from((f.size.0.resolve(output.w), f.size.1.resolve(output.h)));
     let ow = f.outline.width;

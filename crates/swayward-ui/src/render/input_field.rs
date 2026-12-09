@@ -8,7 +8,7 @@
 use smithay::utils::{Logical, Point, Rectangle, Size};
 
 use crate::config::{Color, DotRadius, Gradient, InputField};
-use crate::state::{AuthState, LockState};
+use crate::state::{AuthState, AuthView};
 
 /// What the field looks like this frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,9 +34,15 @@ pub struct Look {
 }
 
 impl Look {
-    pub fn new(f: &InputField, s: &LockState, fail_shown: bool) -> Self {
+    pub fn new(f: &InputField, s: &AuthView<'_>, fail_shown: bool) -> Self {
         let checking = s.auth == AuthState::Validating;
-        let len = s.password_len();
+        let visible_text = s.visible_text;
+        let len = if visible_text.is_some() {
+            0
+        } else {
+            s.password_len
+        };
+        let has_input = visible_text.is_some_and(|t| !t.is_empty()) || len > 0;
         let numlock = s.num_lock != f.invert_numlock;
         let borderless = f.outline.width == 0.;
 
@@ -51,7 +57,7 @@ impl Look {
         }
         if checking {
             target = Some(f.check.color);
-        } else if fail_shown && len == 0 {
+        } else if fail_shown && !has_input {
             target = Some(f.fail.color);
         }
 
@@ -75,13 +81,29 @@ impl Look {
             }
         }
 
-        let idle_text = if s.pam_follow_up {
-            // PAM asks for something besides the password (a one-time code): say what.
-            "$PAMPROMPT".to_owned()
-        } else {
-            f.placeholder.clone()
+        if !s.focused {
+            const UNFOCUSED_ALPHA: f32 = 0.55;
+            outline.from *= UNFOCUSED_ALPHA;
+            outline.to *= UNFOCUSED_ALPHA;
+            inner *= UNFOCUSED_ALPHA;
+            font *= UNFOCUSED_ALPHA;
+        }
+
+        let idle_text = match s.prompt_override {
+            Some(prompt) => prompt.to_owned(),
+            None => f.placeholder.clone(),
         };
-        let asset_template = if len > 0 {
+        let asset_template = if let Some(text) = visible_text.filter(|t| !t.is_empty()) {
+            if checking {
+                if f.check.text.is_empty() {
+                    Some(f.placeholder.clone())
+                } else {
+                    Some(f.check.text.clone())
+                }
+            } else {
+                Some(text.to_owned())
+            }
+        } else if len > 0 {
             None
         } else if fail_shown {
             Some(f.fail.text.clone())
@@ -98,7 +120,7 @@ impl Look {
             asset_template.clone()
         };
 
-        let dots = if checking && f.check.text.is_empty() {
+        let dots = if visible_text.is_some() || (checking && f.check.text.is_empty()) {
             0
         } else {
             len
@@ -106,7 +128,7 @@ impl Look {
 
         let hidden = f
             .hide_input
-            .filter(|_| len > 0 && !checking)
+            .filter(|_| visible_text.is_none() && len > 0 && !checking)
             .map(|base| hidden_colour(base, s.keystrokes));
 
         Self {
@@ -244,28 +266,13 @@ pub fn dot_rects(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
-    use smithay_client_toolkit::seat::keyboard::Keysym;
-
     use super::*;
-    use crate::config::General;
-
-    fn typed(s: &mut LockState, text: &str) {
-        for c in text.chars() {
-            s.on_key(
-                Keysym::from_char(c),
-                Some(&c.to_string()),
-                false,
-                Instant::now(),
-            );
-        }
-    }
+    use crate::state::InputState;
 
     #[test]
     fn idle_shows_placeholder_and_default_colours() {
         let f = InputField::default();
-        let s = LockState::new(&General::default());
+        let s = AuthView::default();
         let look = Look::new(&f, &s, false);
         assert_eq!(look.text_template.as_deref(), Some("<i>Input Password</i>"));
         assert_eq!(look.outline, f.outline.gradient);
@@ -275,8 +282,12 @@ mod tests {
     #[test]
     fn typing_shows_dots_and_capslock_colours_the_outline() {
         let f = InputField::default();
-        let mut s = LockState::new(&General::default());
-        typed(&mut s, "abc");
+        let mut s = AuthView {
+            input: InputState::Letter,
+            password_len: 3,
+            keystrokes: 3,
+            ..AuthView::default()
+        };
         let look = Look::new(&f, &s, false);
         assert_eq!((look.dots, look.text_template.clone()), (3, None));
         s.caps_lock = true;
@@ -287,10 +298,10 @@ mod tests {
     #[test]
     fn checking_and_failed_states() {
         let mut f = InputField::default();
-        let mut s = LockState::new(&General::default());
-        typed(&mut s, "pw");
-        s.on_key(Keysym::Return, None, false, Instant::now());
-        let _ = s.take_password();
+        let mut s = AuthView {
+            auth: AuthState::Validating,
+            ..AuthView::default()
+        };
         let look = Look::new(&f, &s, false);
         assert_eq!(look.outline, f.check.color);
         assert_eq!((look.dots, look.text_template.clone()), (0, None));
@@ -300,7 +311,7 @@ mod tests {
             Some("Checking…")
         );
 
-        s.on_auth_failed(Instant::now());
+        s.auth = AuthState::Invalid;
         let look = Look::new(&f, &s, true);
         assert_eq!(look.outline, f.fail.color);
         assert_eq!(look.font, f.fail.color.from);
@@ -308,15 +319,17 @@ mod tests {
     }
 
     #[test]
-    fn a_follow_up_pam_prompt_replaces_the_placeholder() {
+    fn prompt_override_replaces_the_placeholder() {
         let f = InputField::default();
-        let mut s = LockState::new(&General::default());
-        s.on_auth_prompt("OTP: ".into(), true);
+        let mut s = AuthView {
+            prompt_override: Some("$PAMPROMPT"),
+            ..AuthView::default()
+        };
         assert_eq!(
             Look::new(&f, &s, false).text_template.as_deref(),
             Some("$PAMPROMPT")
         );
-        s.on_auth_prompt("Password: ".into(), false);
+        s.prompt_override = None;
         assert_eq!(
             Look::new(&f, &s, false).text_template,
             Some(f.placeholder.clone())
@@ -324,11 +337,65 @@ mod tests {
     }
 
     #[test]
+    fn unfocused_dims_outline_inner_and_font() {
+        let f = InputField::default();
+        let focused = Look::new(&f, &AuthView::default(), false);
+        let unfocused = Look::new(
+            &f,
+            &AuthView {
+                focused: false,
+                ..AuthView::default()
+            },
+            false,
+        );
+        assert!(unfocused.outline.from.a < focused.outline.from.a);
+        assert!(unfocused.outline.to.a < focused.outline.to.a);
+        assert!(unfocused.inner.a < focused.inner.a);
+        assert!(unfocused.font.a < focused.font.a);
+        assert_eq!(unfocused.outline.from.r, focused.outline.from.r);
+        assert_eq!(unfocused.inner.r, focused.inner.r);
+        assert_eq!(unfocused.font.r, focused.font.r);
+    }
+
+    #[test]
+    fn visible_text_shows_plaintext_without_dots_or_hide_input() {
+        let f = InputField {
+            hide_input: Some(Color::from_rgba8_unpremul(0, 255, 153, 238)),
+            ..InputField::default()
+        };
+        let s = AuthView {
+            password_len: 5,
+            keystrokes: 5,
+            visible_text: Some("alice"),
+            ..AuthView::default()
+        };
+        let look = Look::new(&f, &s, false);
+        assert_eq!(look.text_template.as_deref(), Some("alice"));
+        assert_eq!(look.asset_template.as_deref(), Some("alice"));
+        assert_eq!(look.dots, 0);
+        assert_eq!(look.hidden, None);
+
+        // Empty visible_text still suppresses dots/hidden and shows the prompt/placeholder.
+        let empty = AuthView {
+            prompt_override: Some("Username:"),
+            visible_text: Some(""),
+            password_len: 3,
+            ..AuthView::default()
+        };
+        let look = Look::new(&f, &empty, false);
+        assert_eq!(look.text_template.as_deref(), Some("Username:"));
+        assert_eq!(look.dots, 0);
+        assert_eq!(look.hidden, None);
+    }
+
+    #[test]
     fn borderless_recolours_the_inner_box() {
         let mut f = InputField::default();
         f.outline.width = 0.;
-        let mut s = LockState::new(&General::default());
-        s.caps_lock = true;
+        let s = AuthView {
+            caps_lock: true,
+            ..AuthView::default()
+        };
         let look = Look::new(&f, &s, false);
         assert_eq!(look.inner, f.fail.color.from);
         assert_eq!(look.font, f.font_color);
@@ -343,16 +410,23 @@ mod tests {
             hide_input: Some(Color::from_rgba8_unpremul(0, 255, 153, 238)),
             ..InputField::default()
         };
-        let mut a = LockState::new(&General::default());
-        let mut b = LockState::new(&General::default());
-        typed(&mut a, "x");
-        typed(&mut b, "y");
-        // Same keystroke count, different characters: identical look.
+        let mut a = AuthView {
+            password_len: 1,
+            keystrokes: 1,
+            ..AuthView::default()
+        };
+        let b = AuthView {
+            password_len: 1,
+            keystrokes: 1,
+            ..AuthView::default()
+        };
+        // Same keystroke count: identical look.
         assert_eq!(
             Look::new(&f, &a, false).hidden,
             Look::new(&f, &b, false).hidden
         );
-        typed(&mut a, "x");
+        a.password_len = 2;
+        a.keystrokes = 2;
         assert_ne!(
             Look::new(&f, &a, false).hidden,
             Look::new(&f, &b, false).hidden

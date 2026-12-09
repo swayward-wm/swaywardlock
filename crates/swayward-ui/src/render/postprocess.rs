@@ -343,15 +343,19 @@ mod tests {
             (0.5, 0.7, 1, [120, 150, 100, 255], [110, 200, 50]),
             (0.5, 0.7, 3, [120, 150, 100, 255], [106, 221, 29]),
         ] {
-            let config = crate::config::Config::parse_mem(&format!(
-                "background {{ vibrancy {vibrancy}; vibrancy-darkness {darkness}; \
-                 blur {{ passes {passes}; saturation 1; noise 0; }}; }}"
-            ))
-            .unwrap();
-            let crate::config::Widget::Background(bg) = &config.widgets[0] else {
-                panic!("expected parsed background");
+            let bg = crate::config::Background {
+                vibrancy,
+                vibrancy_darkness: darkness,
+                blur: crate::config::Blur {
+                    off: false,
+                    passes,
+                    saturation: 1.,
+                    noise: 0.,
+                    ..crate::config::Blur::default()
+                },
+                ..crate::config::Background::default()
             };
-            for px in run(&mut r, &p, input, PostProcess::from_config(bg)) {
+            for px in run(&mut r, &p, input, PostProcess::from_config(&bg)) {
                 assert!(
                     near(px, want, 1),
                     "config darkness {darkness}, passes {passes}: {px:?}, want {want:?}"

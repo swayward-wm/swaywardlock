@@ -1,26 +1,13 @@
 //! KDL configuration.
 //!
-//! The shared vocabulary (colours, gradients, blur, `include`) decodes with code copied from
-//! swayward-config (`copied/`), so it matches swayward byte for byte. The root and widget nodes are
-//! swaywardlock's own.
+//! Shared visual vocabulary, widgets, animations, and `include` live in `swayward_ui::config`.
+//! The locker-specific root sections (`general`, `auth`) live here.
 
-#[macro_use]
-pub mod copied;
 mod decode;
-mod widgets;
 
 use std::path::{Path, PathBuf};
 
-pub use copied::animations::{
-    Animation, Curve as AnimationCurve, EasingParams, Kind as AnimationKind,
-};
-pub use copied::color::{
-    Color, CornerRadius, Gradient, GradientColorSpace, GradientInterpolation, HueInterpolation,
-};
-pub use copied::effects::Blur;
-pub use copied::error::{ConfigIncludeError, ConfigParseResult};
-pub use copied::shadow::Shadow;
-pub use widgets::*;
+pub use swayward_ui::config::*;
 
 /// The fully merged configuration.
 #[derive(Debug, Clone, PartialEq)]
@@ -103,68 +90,6 @@ impl Default for Fingerprint {
             ready_message: "(Scan fingerprint to unlock)".into(),
             present_message: "Scanning fingerprint".into(),
             retry_delay_ms: 250,
-        }
-    }
-}
-
-/// Animations for the lock screen. Each uses swayward's animation syntax (`duration-ms` +
-/// `curve`, or `spring ...`, or `off`).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Animations {
-    /// `animations { off }` disables every animation.
-    pub off: bool,
-    pub fade_in: Animation,
-    pub fade_out: Animation,
-    pub input_field_fade: Animation,
-    pub input_field_width: Animation,
-    pub input_field_colors: Animation,
-    pub input_field_dots: Animation,
-    /// The swayward ring style: state colour crossfade.
-    pub ring_colors: Animation,
-    /// The swayward ring style: typing highlight sweep and its trail.
-    pub ring_highlight: Animation,
-    /// The swayward ring style: fade and scale in, fade out.
-    pub ring_appear: Animation,
-    /// The swayward ring style: shake and flash on a wrong password.
-    pub ring_wrong: Animation,
-}
-
-fn easing(ms: u32, curve: AnimationCurve) -> Animation {
-    Animation {
-        off: false,
-        kind: AnimationKind::Easing(EasingParams {
-            duration_ms: ms,
-            curve,
-        }),
-    }
-}
-
-impl Default for Animations {
-    /// Close to hyprlock's defaults: short fades.
-    fn default() -> Self {
-        Self {
-            off: false,
-            fade_in: easing(200, AnimationCurve::EaseOutCubic),
-            fade_out: easing(200, AnimationCurve::EaseOutCubic),
-            input_field_fade: easing(300, AnimationCurve::EaseOutCubic),
-            input_field_width: easing(300, AnimationCurve::EaseOutCubic),
-            input_field_colors: easing(300, AnimationCurve::Linear),
-            input_field_dots: easing(200, AnimationCurve::Linear),
-            ring_colors: easing(250, AnimationCurve::EaseOutCubic),
-            ring_highlight: easing(180, AnimationCurve::EaseOutCubic),
-            ring_appear: easing(250, AnimationCurve::EaseOutCubic),
-            ring_wrong: easing(450, AnimationCurve::Linear),
-        }
-    }
-}
-
-impl Animations {
-    /// The effective animation, honouring the global `off`.
-    pub fn get(&self, a: Animation) -> Animation {
-        if self.off {
-            Animation { off: true, ..a }
-        } else {
-            a
         }
     }
 }

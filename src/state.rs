@@ -7,24 +7,9 @@
 use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::seat::keyboard::Keysym;
+pub use swayward_ui::{AuthState, AuthView, InputState};
 
 use crate::secret::SecretBuf;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AuthState {
-    Idle,
-    Validating,
-    Invalid,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputState {
-    Idle,
-    Clear,
-    Letter,
-    Backspace,
-    Neutral,
-}
 
 /// swaylock's 1.5 s input-idle timer.
 const INPUT_IDLE: Duration = Duration::from_millis(1500);
@@ -114,6 +99,25 @@ impl LockState {
         self.layout_names
             .get(self.layout as usize)
             .map(String::as_str)
+    }
+
+    /// Read-only view of authentication and input state for `swayward-ui` widgets.
+    pub fn auth_view(&self) -> AuthView<'_> {
+        AuthView {
+            auth: self.auth,
+            input: self.input,
+            highlight_start: self.highlight_start,
+            password_len: self.password_len(),
+            failed_attempts: self.failed_attempts,
+            caps_lock: self.caps_lock,
+            num_lock: self.num_lock,
+            keystrokes: self.keystrokes,
+            layout_name: self.layout_name(),
+            has_multiple_layouts: self.layout_names.len() > 1,
+            prompt_override: self.pam_follow_up.then_some("$PAMPROMPT"),
+            focused: true,
+            visible_text: None,
+        }
     }
 
     /// Take the password for submission. Only valid right after [`KeyOutcome::Submit`].

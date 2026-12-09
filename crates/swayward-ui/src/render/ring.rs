@@ -10,7 +10,7 @@ use std::f64::consts::PI;
 use pangocairo::{cairo, pango};
 
 use crate::config::{Color, LineUses, RingIndicator, ShowLayout, StateColors};
-use crate::state::{AuthState, InputState, LockState};
+use crate::state::{AuthState, AuthView, InputState};
 
 /// swaylock's `TYPE_INDICATOR_RANGE`.
 const HIGHLIGHT_RANGE: f64 = PI / 3.;
@@ -28,7 +28,7 @@ pub struct RingFrame {
 }
 
 impl RingFrame {
-    pub fn new(ring: &RingIndicator, state: &LockState) -> Self {
+    pub fn new(ring: &RingIndicator, state: &AuthView<'_>) -> Self {
         let visible =
             state.auth != AuthState::Idle || state.input != InputState::Idle || ring.idle_visible;
 
@@ -53,14 +53,14 @@ impl RingFrame {
             let show_layout = match ring.show_keyboard_layout {
                 ShowLayout::Always => true,
                 ShowLayout::Never => false,
-                ShowLayout::Auto => state.layout_names.len() > 1,
+                ShowLayout::Auto => state.has_multiple_layouts,
             };
             // swaylock shows the layout only in the non-message states.
             let message_state = state.input == InputState::Clear || state.auth != AuthState::Idle;
             if show_layout && !message_state {
                 // An unnamed layout would draw an empty box; skip it.
                 layout_text = state
-                    .layout_name()
+                    .layout_name
                     .filter(|n| !n.is_empty())
                     .map(str::to_owned);
             }
@@ -479,14 +479,11 @@ fn glow(
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use super::*;
-    use crate::config::General;
 
     #[test]
     fn hidden_when_idle_unless_idle_visible() {
-        let state = LockState::new(&General::default());
+        let state = AuthView::default();
         let mut ring = RingIndicator::default();
         assert!(!RingFrame::new(&ring, &state).visible);
         ring.idle_visible = true;
@@ -499,18 +496,15 @@ mod tests {
             show_failed_attempts: true,
             ..RingIndicator::default()
         };
-        let mut state = LockState::new(&General::default());
-        let now = Instant::now();
-        state.on_auth_failed(now);
+        let mut state = AuthView {
+            auth: AuthState::Invalid,
+            failed_attempts: 1,
+            ..AuthView::default()
+        };
         assert_eq!(RingFrame::new(&ring, &state).text.as_deref(), Some("Wrong"));
-        state.tick(now + std::time::Duration::from_secs(5));
+        state.auth = AuthState::Idle;
         state.caps_lock = true;
-        state.on_key(
-            smithay_client_toolkit::seat::keyboard::Keysym::a,
-            Some("a"),
-            false,
-            now,
-        );
+        state.input = InputState::Letter;
         assert_eq!(
             RingFrame::new(&ring, &state).text.as_deref(),
             Some("Caps Lock")
@@ -541,17 +535,12 @@ mod tests {
         ring.colors.caps_lock_bs_highlight = rgb(4, 0, 0);
         ring.colors.text.input = rgb(5, 0, 0);
         ring.colors.text.caps_lock = rgb(6, 0, 0);
-        let mut state = LockState::new(&General::default());
-        let now = Instant::now();
-        let key = |s: &mut LockState, k| {
-            s.on_key(k, Some("a"), false, now);
+        let mut state = AuthView {
+            input: InputState::Letter,
+            caps_lock: true,
+            ..AuthView::default()
         };
-        key(
-            &mut state,
-            smithay_client_toolkit::seat::keyboard::Keysym::a,
-        );
-        state.caps_lock = true;
-        let frame = |ring: &RingIndicator, state: &LockState| RingFrame::new(ring, state);
+        let frame = |ring: &RingIndicator, state: &AuthView<'_>| RingFrame::new(ring, state);
 
         // Text only (the default): plain highlight, caps-lock text colour.
         let f = frame(&ring, &state);
@@ -563,14 +552,7 @@ mod tests {
         // The indicator: caps-lock highlights for letters and BackSpace.
         ring.show_caps_lock_indicator = true;
         assert_eq!(frame(&ring, &state).highlight_colour(&ring), rgb(3, 0, 0));
-        key(
-            &mut state,
-            smithay_client_toolkit::seat::keyboard::Keysym::a,
-        );
-        key(
-            &mut state,
-            smithay_client_toolkit::seat::keyboard::Keysym::BackSpace,
-        );
+        state.input = InputState::Backspace;
         assert_eq!(frame(&ring, &state).highlight_colour(&ring), rgb(4, 0, 0));
         state.caps_lock = false;
         assert_eq!(frame(&ring, &state).highlight_colour(&ring), rgb(2, 0, 0));
@@ -578,35 +560,33 @@ mod tests {
 
     #[test]
     fn layout_text() {
-        let mut state = LockState::new(&General::default());
-        state.on_key(
-            smithay_client_toolkit::seat::keyboard::Keysym::a,
-            Some("a"),
-            false,
-            Instant::now(),
-        );
+        let mut state = AuthView {
+            input: InputState::Letter,
+            layout_name: Some("English (US)"),
+            has_multiple_layouts: false,
+            ..AuthView::default()
+        };
         let always = RingIndicator {
             show_keyboard_layout: ShowLayout::Always,
             ..RingIndicator::default()
         };
         let auto = RingIndicator::default();
 
-        state.layout_names = vec!["English (US)".into()];
         assert_eq!(
             RingFrame::new(&always, &state).layout_text.as_deref(),
             Some("English (US)")
         );
         // Auto shows the layout only with more than one.
         assert_eq!(RingFrame::new(&auto, &state).layout_text, None);
-        state.layout_names.push("German".into());
-        state.layout = 1;
+        state.layout_name = Some("German");
+        state.has_multiple_layouts = true;
         assert_eq!(
             RingFrame::new(&auto, &state).layout_text.as_deref(),
             Some("German")
         );
 
-        state.layout_names = vec![String::new()];
-        state.layout = 0;
+        state.layout_name = Some("");
+        state.has_multiple_layouts = false;
         assert_eq!(RingFrame::new(&always, &state).layout_text, None);
     }
 
@@ -622,8 +602,10 @@ mod tests {
         };
         ring.colors.layout_border = white;
         ring.colors.layout_bg = Color::from_rgba8_unpremul(0, 0, 0, 0);
-        let mut state = LockState::new(&General::default());
-        state.layout_names = vec!["us".into()];
+        let state = AuthView {
+            layout_name: Some("us"),
+            ..AuthView::default()
+        };
         let frame = RingFrame::new(&ring, &state);
         let (mut surface, _) = render(&ring, &frame, 1.).unwrap().unwrap();
         // The box's top edge is at y = 120 (the ring's diameter); a 2 px line covers 119 and 120.
@@ -644,8 +626,10 @@ mod tests {
             font: "Sans\0Bold".into(),
             ..RingIndicator::default()
         };
-        let mut state = LockState::new(&General::default());
-        state.on_auth_failed(Instant::now());
+        let state = AuthView {
+            auth: AuthState::Invalid,
+            ..AuthView::default()
+        };
         assert!(render(&ring, &RingFrame::new(&ring, &state), 1.)
             .unwrap()
             .is_some());
@@ -661,7 +645,7 @@ mod tests {
             thickness: 10000.,
             ..RingIndicator::default()
         };
-        let state = LockState::new(&General::default());
+        let state = AuthView::default();
         let scale = render_scale(&ring, 2.);
         assert!((scale - 4096. / 40000.).abs() < 1e-12, "{scale}");
         let (surface, (cx, cy)) = render(&ring, &RingFrame::new(&ring, &state), scale)
@@ -718,7 +702,7 @@ mod tests {
         ring.colors.inside.input = Color::from_rgba8_unpremul(255, 255, 255, 255);
         ring.colors.ring.input = Color::from_rgba8_unpremul(255, 0, 0, 255);
         ring.colors.line.input = Color::from_rgba8_unpremul(0, 0, 255, 255);
-        let state = LockState::new(&General::default());
+        let state = AuthView::default();
         let (mut s, (cx, cy)) = render(&ring, &RingFrame::new(&ring, &state), 1.)
             .unwrap()
             .unwrap();
@@ -750,7 +734,7 @@ mod tests {
             idle_visible: true,
             ..RingIndicator::default()
         };
-        let state = LockState::new(&General::default());
+        let state = AuthView::default();
         let (s, (ax, ay)) = render(&ring, &RingFrame::new(&ring, &state), 2.)
             .unwrap()
             .unwrap();
@@ -766,8 +750,10 @@ mod tests {
             idle_visible: true,
             ..RingIndicator::default()
         };
-        let mut state = LockState::new(&General::default());
-        state.on_auth_failed(Instant::now());
+        let state = AuthView {
+            auth: AuthState::Invalid,
+            ..AuthView::default()
+        };
         let frame = RingFrame::new(&ring, &state);
         let (mut surface, (cx, cy)) = render(&ring, &frame, 1.).unwrap().unwrap();
         assert_eq!((cx, cy), (60., 60.));
@@ -800,43 +786,47 @@ mod tests {
             verifying: clear,
             wrong: clear,
         };
-        let now = Instant::now();
-        let key = |s: &mut LockState, k| {
-            s.on_key(k, Some("a"), false, now);
-        };
-        let mut cases: Vec<(&str, LockState)> = Vec::new();
-        let base = || LockState::new(&General::default());
-        cases.push(("idle", base()));
-        let mut s = base();
-        key(&mut s, smithay_client_toolkit::seat::keyboard::Keysym::a);
-        s.highlight_start = 300;
-        cases.push(("letter", s));
-        let mut s = base();
-        key(&mut s, smithay_client_toolkit::seat::keyboard::Keysym::a);
-        key(&mut s, smithay_client_toolkit::seat::keyboard::Keysym::a);
-        key(
-            &mut s,
-            smithay_client_toolkit::seat::keyboard::Keysym::BackSpace,
-        );
-        s.highlight_start = 1900;
-        s.caps_lock = true;
-        cases.push(("backspace-caps", s));
-        let mut s = base();
-        key(
-            &mut s,
-            smithay_client_toolkit::seat::keyboard::Keysym::Escape,
-        );
-        cases.push(("clear", s));
-        let mut s = base();
-        key(&mut s, smithay_client_toolkit::seat::keyboard::Keysym::a);
-        key(
-            &mut s,
-            smithay_client_toolkit::seat::keyboard::Keysym::Return,
-        );
-        cases.push(("verifying", s));
-        let mut s = base();
-        s.on_auth_failed(now);
-        cases.push(("wrong", s));
+        let cases: Vec<(&str, AuthView<'static>)> = vec![
+            ("idle", AuthView::default()),
+            (
+                "letter",
+                AuthView {
+                    input: InputState::Letter,
+                    highlight_start: 300,
+                    ..AuthView::default()
+                },
+            ),
+            (
+                "backspace-caps",
+                AuthView {
+                    input: InputState::Backspace,
+                    highlight_start: 1900,
+                    caps_lock: true,
+                    ..AuthView::default()
+                },
+            ),
+            (
+                "clear",
+                AuthView {
+                    input: InputState::Clear,
+                    ..AuthView::default()
+                },
+            ),
+            (
+                "verifying",
+                AuthView {
+                    auth: AuthState::Validating,
+                    ..AuthView::default()
+                },
+            ),
+            (
+                "wrong",
+                AuthView {
+                    auth: AuthState::Invalid,
+                    ..AuthView::default()
+                },
+            ),
+        ];
 
         let mut got = Vec::new();
         for (name, state) in &cases {
@@ -909,13 +899,10 @@ mod tests {
     /// font gives the same equality, a text moved by one pixel does not.
     #[test]
     fn message_is_centred_on_the_ring() {
-        let mut state = LockState::new(&General::default());
-        state.on_key(
-            smithay_client_toolkit::seat::keyboard::Keysym::Escape,
-            None,
-            false,
-            Instant::now(),
-        );
+        let state = AuthView {
+            input: InputState::Clear,
+            ..AuthView::default()
+        };
         let red = Color::from_rgba8_unpremul(255, 0, 0, 255);
         for scale in [1., 2.] {
             let mut ring = RingIndicator {
@@ -960,8 +947,10 @@ mod tests {
         if !crate::render::text::fonts_available("layout_box_geometry_and_colours") {
             return;
         }
-        let mut state = LockState::new(&General::default());
-        state.layout_names = vec!["English (US)".into()];
+        let state = AuthView {
+            layout_name: Some("English (US)"),
+            ..AuthView::default()
+        };
         let bg = Color::from_rgba8_unpremul(10, 20, 30, 255);
         let border = Color::from_rgba8_unpremul(200, 100, 50, 255);
         let text = Color::from_rgba8_unpremul(0, 255, 255, 255);

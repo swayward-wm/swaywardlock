@@ -37,6 +37,12 @@ pub fn resolve_radius(radius: Option<CornerRadius>, size: Size<f64, Logical>) ->
         .fit_to(size.w as f32, size.h as f32)
 }
 
+impl Default for RoundedBox {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl RoundedBox {
     pub fn new() -> Self {
         Self {

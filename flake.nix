@@ -30,6 +30,7 @@
             root = ./.;
             fileset = lib.fileset.unions [
               ./src
+              ./crates
               ./contrib
               ./docs
               ./examples

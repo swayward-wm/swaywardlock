@@ -89,7 +89,63 @@ pub struct Vars<'a> {
 
 /// Substitute every `$VARIABLE` in `text`.
 pub fn substitute(text: &str, v: &Vars<'_>) -> String {
-    substitute_with(text, v)
+    substitute_with_extra(text, v, &[])
+}
+
+/// Substitute `$TIME`, `$TIME12`, `$ATTEMPTS`, `$LAYOUT`, the built-in fields of [`Vars`], and
+/// any caller-provided `(name, value)` pairs in `extra` (names may include or omit the leading
+/// `$`). Caller-provided pairs are checked before built-in names in a single pass so substituted
+/// values are never re-scanned.
+pub fn substitute_with_extra(text: &str, v: &Vars<'_>, extra: &[(&str, &str)]) -> String {
+    let (time24, time12) = times(v.time);
+
+    // Order matters where one name prefixes another ($TIME12 before $TIME, $FAIL last among
+    // the *FAIL names is fine since those start with PAM/FPRINT).
+    let mut out = text
+        .replace("<br/>", "\n")
+        .replace("$TIME12", &time12)
+        .replace("$TIME", &time24);
+    out = replace_attempts(&out, v.attempts);
+    out = replace_layout(&out, v.layout_index, v.layout_name);
+    // One pass: a value is never scanned again, so a prompt that reads "$DESC" stays text.
+    let builtins = [
+        ("PAMPROMPT", v.pam_prompt),
+        ("PAMFAIL", v.pam_fail),
+        ("FPRINTPROMPT", v.fprint_prompt),
+        ("FPRINTFAIL", v.fprint_fail),
+        ("FAIL", v.fail),
+        ("USER", v.user),
+        ("DESC", v.desc),
+    ];
+    let mut result = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(i) = rest.find('$') {
+        result.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let matched = extra
+            .iter()
+            .map(|&(name, val)| (name.strip_prefix('$').unwrap_or(name), val))
+            .filter(|(name, _)| !name.is_empty() && after.starts_with(name))
+            .max_by_key(|(name, _)| name.len())
+            .or_else(|| {
+                builtins
+                    .iter()
+                    .copied()
+                    .find(|(name, _)| after.starts_with(name))
+            });
+        match matched {
+            Some((name, value)) => {
+                result.push_str(value);
+                rest = &after[name.len()..];
+            }
+            None => {
+                result.push('$');
+                rest = after;
+            }
+        }
+    }
+    result.push_str(rest);
+    result
 }
 
 /// Substitute for a `cmd[]` shell line. Only the values that cannot carry foreign text are
@@ -152,47 +208,6 @@ fn times((h, m): (u32, u32)) -> (String, String) {
         format!("{h:02}:{m:02}"),
         format!("{h12:02}:{m:02} {}", if h < 12 { "AM" } else { "PM" }),
     )
-}
-
-fn substitute_with(text: &str, v: &Vars<'_>) -> String {
-    let (time24, time12) = times(v.time);
-
-    // Order matters where one name prefixes another ($TIME12 before $TIME, $FAIL last among
-    // the *FAIL names is fine since those start with PAM/FPRINT).
-    let mut out = text
-        .replace("<br/>", "\n")
-        .replace("$TIME12", &time12)
-        .replace("$TIME", &time24);
-    out = replace_attempts(&out, v.attempts);
-    out = replace_layout(&out, v.layout_index, v.layout_name);
-    // One pass: a value is never scanned again, so a prompt that reads "$DESC" stays text.
-    let names = [
-        ("$PAMPROMPT", v.pam_prompt),
-        ("$PAMFAIL", v.pam_fail),
-        ("$FPRINTPROMPT", v.fprint_prompt),
-        ("$FPRINTFAIL", v.fprint_fail),
-        ("$FAIL", v.fail),
-        ("$USER", v.user),
-        ("$DESC", v.desc),
-    ];
-    let mut result = String::with_capacity(out.len());
-    let mut rest = out.as_str();
-    while let Some(i) = rest.find('$') {
-        result.push_str(&rest[..i]);
-        rest = &rest[i..];
-        match names.iter().find(|(name, _)| rest.starts_with(name)) {
-            Some((name, value)) => {
-                result.push_str(value);
-                rest = &rest[name.len()..];
-            }
-            None => {
-                result.push('$');
-                rest = &rest[1..];
-            }
-        }
-    }
-    result.push_str(rest);
-    result
 }
 
 /// `$ATTEMPTS` is the count; `$ATTEMPTS[text]` shows `text` instead of 0.
@@ -453,5 +468,19 @@ mod tests {
             .expect("id");
         let want = String::from_utf8(out.stdout).unwrap();
         assert_eq!(user_names().0, want.trim());
+    }
+
+    #[test]
+    fn extra_variables_extend_and_override_without_rescanning() {
+        let v = vars();
+        let extra = [
+            ("$SESSION", "swayward"),
+            ("DISPLAY_NAME", "Ada L."),
+            ("$PROMPT", "$USER"),
+        ];
+        assert_eq!(
+            substitute_with_extra("$DISPLAY_NAME on $SESSION ($USER): $PROMPT", &v, &extra),
+            "Ada L. on swayward (ada): $USER"
+        );
     }
 }

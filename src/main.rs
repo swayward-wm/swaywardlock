@@ -1,24 +1,18 @@
 //! swaywardlock: a screen locker for the swayward-wm family.
 
-#[allow(dead_code)] // copied from swayward wholesale; not every helper is used here
-mod animation;
 mod auth;
 mod commands;
 mod config;
-mod egl;
 mod fade;
 mod fprint;
 mod labels;
 mod preview;
 mod process;
 mod reload;
-mod render;
 mod scale;
 mod screencopy;
-mod secret;
 mod state;
 mod surface;
-mod textvars;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -43,6 +37,7 @@ use smithay_client_toolkit::session_lock::{
     SessionLockSurfaceConfigure,
 };
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
+use swayward_ui::{animation, egl, render, secret, textvars};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface};
 use wayland_client::{Connection, Proxy as _, QueueHandle};

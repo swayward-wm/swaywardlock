@@ -1,0 +1,32 @@
+[package]
+name = "swayward-ui"
+version = "0.1.0"
+description = "Shared UI, KDL widget config, and GLES rendering primitives for the swayward-wm family"
+authors = ["Martin Trojer"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+repository = "https://github.com/swayward-wm/swaywardlock"
+rust-version = "1.87"
+
+[dependencies]
+anyhow.workspace = true
+csscolorparser.workspace = true
+fastrand.workspace = true
+glam.workspace = true
+image.workspace = true
+jxl-oxide.workspace = true
+keyframe.workspace = true
+knuffel.workspace = true
+libc.workspace = true
+miette.workspace = true
+pango.workspace = true
+pangocairo.workspace = true
+smithay.workspace = true
+tracing.workspace = true
+wayland-backend.workspace = true
+wayland-client.workspace = true
+wayland-egl.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

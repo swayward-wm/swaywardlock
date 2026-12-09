@@ -66,6 +66,12 @@ pub struct SecretBuf {
     locked: bool,
 }
 
+impl Default for SecretBuf {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SecretBuf {
     pub fn new() -> Self {
         let buf = Mapping::new();

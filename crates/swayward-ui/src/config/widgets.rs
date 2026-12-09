@@ -628,7 +628,7 @@ fn arg<S: knuffel::traits::ErrorSpan, T: knuffel::traits::DecodeScalar<S>>(
 
 /// A boolean child: `name` alone means true, `name true` / `name false` set it. Anything else
 /// (another argument type, a second argument, a property or a child) is a config error.
-pub(super) fn flag<S: knuffel::traits::ErrorSpan>(
+pub fn flag<S: knuffel::traits::ErrorSpan>(
     node: &Node<S>,
     ctx: &mut Ctx<S>,
 ) -> Result<bool, DecodeError<S>> {
@@ -761,7 +761,7 @@ impl<S: knuffel::traits::ErrorSpan> knuffel::Decode<S> for Background {
                 }
                 "crossfade-ms" => {
                     bg.crossfade_ms = arg(child, ctx)?;
-                    if u128::from(bg.crossfade_ms) > super::decode::MAX_ANIMATION.as_millis() {
+                    if u128::from(bg.crossfade_ms) > super::MAX_ANIMATION.as_millis() {
                         ctx.emit_error(DecodeError::conversion(
                             &child.arguments[0].literal,
                             "must be between 0 and 3000 ms",
@@ -810,7 +810,7 @@ impl<S: knuffel::traits::ErrorSpan> knuffel::Decode<S> for Background {
 
 /// The directory of the file being decoded, if known.
 fn base_dir<S: knuffel::traits::ErrorSpan>(ctx: &Ctx<S>) -> Option<PathBuf> {
-    ctx.get::<super::decode::BasePath>().map(|b| b.0.clone())
+    ctx.get::<super::include::BasePath>().map(|b| b.0.clone())
 }
 
 /// Shortest `reload-ms` that is not 0: shorter would run a shell command hundreds of times a
@@ -863,7 +863,7 @@ fn image_path<S: knuffel::traits::ErrorSpan>(
         Ok(rest) => std::env::home_dir()
             .map(|home| home.join(rest))
             .unwrap_or(path),
-        Err(_) => match ctx.get::<super::decode::BasePath>() {
+        Err(_) => match ctx.get::<super::include::BasePath>() {
             Some(base) => base.0.join(path),
             None => path,
         },
