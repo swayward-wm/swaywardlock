@@ -55,16 +55,17 @@ unsafe impl EGLNativeSurface for WaylandSurface {
     }
 }
 
-/// A client `wl_display` pointer, valid while the [`Connection`] it came from lives.
-struct WaylandDisplay(*mut c_void);
-
-// SAFETY: libwayland-client's `wl_display` is thread-safe, and EGL only uses the pointer to create
-// its display. smithay requires `Send` because `EGLDisplay` may move between threads.
-unsafe impl Send for WaylandDisplay {}
+/// A client [`Connection`] kept alive for the lifetime of the [`EGLDisplay`].
+///
+/// Smithay's `EGLDisplayHandle` retains this `EGLNativeDisplay` in an `Arc` shared by the
+/// display, context, and every [`EGLSurface`], and drops it only after `eglTerminate` finishes.
+/// Holding an owned `Connection` clone guarantees `wl_display_disconnect` cannot run while EGL
+/// still references the `wl_display`.
+struct WaylandDisplay(Connection);
 
 impl EGLNativeDisplay for WaylandDisplay {
     fn supported_platforms(&self) -> Vec<EGLPlatform<'_>> {
-        let display = self.0;
+        let display = self.0.backend().display_ptr() as *mut c_void;
         vec![
             // https://registry.khronos.org/EGL/extensions/KHR/EGL_KHR_platform_wayland.txt
             egl_platform!(PLATFORM_WAYLAND_KHR, display, &["EGL_KHR_platform_wayland"]),
@@ -74,11 +75,11 @@ impl EGLNativeDisplay for WaylandDisplay {
     }
 
     fn identifier(&self) -> Option<String> {
-        Some("swaywardlock/Wayland".into())
+        Some("swayward-ui/Wayland".into())
     }
 }
 
-/// The EGL display and the renderer shared by every lock surface.
+/// The EGL display and the renderer shared by every surface.
 pub struct Gpu {
     // Field order matters: the renderer (and its context) drop before the display.
     pub renderer: GlesRenderer,
@@ -88,7 +89,8 @@ pub struct Gpu {
 impl Gpu {
     /// Create the EGL display, context and renderer for `conn`.
     ///
-    /// `conn` must outlive the returned value.
+    /// Clones `conn` into the underlying `EGLDisplay` handle so the `wl_display` stays alive
+    /// until the display, context, and every [`EGLSurface`] created from it have been dropped.
     pub fn new(conn: &Connection) -> anyhow::Result<Self> {
         // wayland-sys loads libwayland-egl lazily on the first `WlEglSurface::new`, which runs on
         // the first configure after `lock()`, and panics if it cannot. Check here, before locking.
@@ -96,9 +98,9 @@ impl Gpu {
             wayland_egl::is_available(),
             "libwayland-egl cannot be loaded"
         );
-        let ptr = conn.backend().display_ptr() as *mut c_void;
-        // SAFETY: the pointer is a live `wl_display` owned by `conn`, which the caller keeps alive.
-        let display = unsafe { EGLDisplay::new(WaylandDisplay(ptr)) }
+        // SAFETY: `WaylandDisplay` owns a clone of `conn` and is retained by smithay's
+        // `EGLDisplayHandle` until after `eglTerminate`.
+        let display = unsafe { EGLDisplay::new(WaylandDisplay(conn.clone())) }
             .context("error creating EGL display")?;
 
         let attributes = GlAttributes {
