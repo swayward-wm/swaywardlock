@@ -1408,7 +1408,7 @@ fn render_background(
     force_fail: bool,
 ) -> anyhow::Result<TextureBuffer<GlesTexture>> {
     if force_fail {
-        anyhow::bail!("forced failure (SWAYWARDLOCK_TEST_FAIL_BACKGROUND)");
+        anyhow::bail!("forced background failure");
     }
     // An output over the GPU texture limit gets a background at the limit, stretched over it
     // (the texture is drawn at the output's logical size).
