@@ -104,7 +104,8 @@ pub struct FieldCache {
     fill: RoundedBox,
     dots: Vec<RoundedBox>,
     hidden: RoundedBox,
-    text: Option<(String, Color, Option<TextureBuffer<GlesTexture>>)>,
+    #[allow(clippy::type_complexity)]
+    text: Option<(String, Color, bool, Option<TextureBuffer<GlesTexture>>)>,
     /// The dots text texture, keyed by the (colour, size) it was rendered at.
     #[allow(clippy::type_complexity)]
     dot_text: Option<((Color, f64), Option<TextureBuffer<GlesTexture>>)>,
@@ -1336,17 +1337,17 @@ fn draw_input_field(
         Size::<f64, Logical>::from((f.size.0.resolve(output.w), f.size.1.resolve(output.h)));
     let ow = f.outline.width;
 
-    // The text asset (placeholder, check or fail text) first: its width sets the field's target
-    // width while the field is empty.
+    // The text asset (placeholder, check, fail or literal visible text) first: its width sets the
+    // field's target width while the field is empty or displaying literal text.
     let asset_text = look
-        .asset_template
+        .asset
         .as_ref()
-        .map(|t| crate::textvars::substitute(t, &dynamic.vars));
-    if let Some(text) = &asset_text {
+        .map(|t| t.resolve(|tmpl| crate::textvars::substitute(tmpl, &dynamic.vars)));
+    if let Some((text, markup)) = &asset_text {
         let stale = c
             .text
             .as_ref()
-            .is_none_or(|(t, col, _)| t != text || *col != look.font);
+            .is_none_or(|(t, col, m, _)| t != text || *col != look.font || *m != *markup);
         if stale {
             let font = format!("{} {}", f.font, (config_size.h / 4.).round());
             let tex = crate::render::text::render(
@@ -1354,17 +1355,17 @@ fn draw_input_field(
                 &font,
                 look.font,
                 crate::config::TextAlign::Center,
-                true,
+                *markup,
                 scale,
             )
             .ok()
             .flatten()
             .and_then(|s| upload(renderer, s, scale).ok());
-            c.text = Some((text.clone(), look.font, tex));
+            c.text = Some((text.clone(), look.font, *markup, tex));
         }
     }
     let text_width = match (&asset_text, &c.text) {
-        (Some(_), Some((_, _, Some(buf)))) => Some(buf.logical_size().w),
+        (Some(_), Some((_, _, _, Some(buf)))) => Some(buf.logical_size().w),
         _ => None,
     };
 
@@ -1536,8 +1537,8 @@ fn draw_input_field(
     }
 
     // Placeholder / check / fail text, centred, at a quarter of the field height (hyprlock).
-    if look.text_template.is_some() {
-        if let Some((_, _, Some(buf))) = &c.text {
+    if look.text.is_some() {
+        if let Some((_, _, _, Some(buf))) = &c.text {
             let ts = buf.logical_size();
             // Clip to the field width, as hyprlock scissors it.
             let w = ts.w.min(size.w);

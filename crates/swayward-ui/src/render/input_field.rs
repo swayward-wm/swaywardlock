@@ -10,6 +10,36 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::config::{Color, DotRadius, Gradient, InputField};
 use crate::state::{AuthState, AuthView};
 
+/// Text displayed in the input field: either a KDL template (`$VAR`-expanded and rendered with
+/// Pango markup) or literal user input (displayed verbatim without `$VAR` expansion or markup).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LookText {
+    Template(String),
+    Literal(String),
+}
+
+impl LookText {
+    pub fn as_str(&self) -> &str {
+        match self {
+            LookText::Template(s) | LookText::Literal(s) => s,
+        }
+    }
+
+    pub fn is_literal(&self) -> bool {
+        matches!(self, LookText::Literal(_))
+    }
+
+    /// Resolve to display text and whether Pango markup should be enabled.
+    /// Templates pass through `expand` and render with `markup = true`; literals bypass `expand`
+    /// and render with `markup = false`.
+    pub fn resolve(&self, expand: impl FnOnce(&str) -> String) -> (String, bool) {
+        match self {
+            LookText::Template(s) => (expand(s), true),
+            LookText::Literal(s) => (s.clone(), false),
+        }
+    }
+}
+
 /// What the field looks like this frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
@@ -20,13 +50,13 @@ pub struct Look {
     /// is set. Display only: the password is gone from the buffer while it is checked, so
     /// `FieldAnim` holds the dots then (hyprlock's `updateDots`).
     pub dots: usize,
-    /// The placeholder / check / fail text to show (already `$VAR`-substituted by the caller),
-    /// or `None` when dots show instead.
-    pub text_template: Option<String>,
+    /// The placeholder / check / fail template or literal visible text to show, or `None` when
+    /// dots show instead.
+    pub text: Option<LookText>,
     /// The text hyprlock keeps as the field's text asset, whose width the field grows to fit
-    /// while empty: `text_template`, or the placeholder while checking with no check text (kept
-    /// but not drawn). `None` once there are characters.
-    pub asset_template: Option<String>,
+    /// while empty (or while showing literal `visible_text`): `text`, or the placeholder while
+    /// checking with no check text (kept but not drawn). `None` once there are masked characters.
+    pub asset: Option<LookText>,
     /// Hide-input: the random recolour for this keystroke, as (colour, quadrant 0..4).
     pub hidden: Option<(Color, u8)>,
     /// Overall opacity (fade-on-empty).
@@ -93,31 +123,31 @@ impl Look {
             Some(prompt) => prompt.to_owned(),
             None => f.placeholder.clone(),
         };
-        let asset_template = if let Some(text) = visible_text.filter(|t| !t.is_empty()) {
+        let asset = if let Some(text) = visible_text.filter(|t| !t.is_empty()) {
             if checking {
                 if f.check.text.is_empty() {
-                    Some(f.placeholder.clone())
+                    Some(LookText::Template(f.placeholder.clone()))
                 } else {
-                    Some(f.check.text.clone())
+                    Some(LookText::Template(f.check.text.clone()))
                 }
             } else {
-                Some(text.to_owned())
+                Some(LookText::Literal(text.to_owned()))
             }
         } else if len > 0 {
             None
         } else if fail_shown {
-            Some(f.fail.text.clone())
+            Some(LookText::Template(f.fail.text.clone()))
         } else if checking && !f.check.text.is_empty() {
-            Some(f.check.text.clone())
+            Some(LookText::Template(f.check.text.clone()))
         } else if checking {
-            Some(f.placeholder.clone())
+            Some(LookText::Template(f.placeholder.clone()))
         } else {
-            Some(idle_text)
+            Some(LookText::Template(idle_text))
         };
-        let text_template = if checking && f.check.text.is_empty() && !fail_shown {
+        let text = if checking && f.check.text.is_empty() && !fail_shown {
             None
         } else {
-            asset_template.clone()
+            asset.clone()
         };
 
         let dots = if visible_text.is_some() || (checking && f.check.text.is_empty()) {
@@ -136,8 +166,8 @@ impl Look {
             inner,
             font,
             dots,
-            text_template,
-            asset_template,
+            text,
+            asset,
             hidden,
             visible: true,
         }
@@ -274,7 +304,10 @@ mod tests {
         let f = InputField::default();
         let s = AuthView::default();
         let look = Look::new(&f, &s, false);
-        assert_eq!(look.text_template.as_deref(), Some("<i>Input Password</i>"));
+        assert_eq!(
+            look.text,
+            Some(LookText::Template("<i>Input Password</i>".into()))
+        );
         assert_eq!(look.outline, f.outline.gradient);
         assert_eq!(look.dots, 0);
     }
@@ -289,7 +322,7 @@ mod tests {
             ..AuthView::default()
         };
         let look = Look::new(&f, &s, false);
-        assert_eq!((look.dots, look.text_template.clone()), (3, None));
+        assert_eq!((look.dots, look.text.clone()), (3, None));
         s.caps_lock = true;
         // No capslock colour set: hyprlock falls back to the fail colour.
         assert_eq!(Look::new(&f, &s, false).outline, f.fail.color);
@@ -304,18 +337,18 @@ mod tests {
         };
         let look = Look::new(&f, &s, false);
         assert_eq!(look.outline, f.check.color);
-        assert_eq!((look.dots, look.text_template.clone()), (0, None));
+        assert_eq!((look.dots, look.text.clone()), (0, None));
         f.check.text = "Checking…".into();
         assert_eq!(
-            Look::new(&f, &s, false).text_template.as_deref(),
-            Some("Checking…")
+            Look::new(&f, &s, false).text,
+            Some(LookText::Template("Checking…".into()))
         );
 
         s.auth = AuthState::Invalid;
         let look = Look::new(&f, &s, true);
         assert_eq!(look.outline, f.fail.color);
         assert_eq!(look.font, f.fail.color.from);
-        assert_eq!(look.text_template.as_deref(), Some("<i>$FAIL</i>"));
+        assert_eq!(look.text, Some(LookText::Template("<i>$FAIL</i>".into())));
     }
 
     #[test]
@@ -326,13 +359,13 @@ mod tests {
             ..AuthView::default()
         };
         assert_eq!(
-            Look::new(&f, &s, false).text_template.as_deref(),
-            Some("$PAMPROMPT")
+            Look::new(&f, &s, false).text,
+            Some(LookText::Template("$PAMPROMPT".into()))
         );
         s.prompt_override = None;
         assert_eq!(
-            Look::new(&f, &s, false).text_template,
-            Some(f.placeholder.clone())
+            Look::new(&f, &s, false).text,
+            Some(LookText::Template(f.placeholder.clone()))
         );
     }
 
@@ -358,32 +391,57 @@ mod tests {
     }
 
     #[test]
-    fn visible_text_shows_plaintext_without_dots_or_hide_input() {
+    fn visible_text_shows_literal_plaintext_without_dots_expansion_or_markup() {
         let f = InputField {
             hide_input: Some(Color::from_rgba8_unpremul(0, 255, 153, 238)),
             ..InputField::default()
         };
+        let raw = "$USER $TIME <b>&amp;</b>";
         let s = AuthView {
-            password_len: 5,
-            keystrokes: 5,
-            visible_text: Some("alice"),
+            password_len: raw.len(),
+            keystrokes: raw.len() as u64,
+            visible_text: Some(raw),
             ..AuthView::default()
         };
         let look = Look::new(&f, &s, false);
-        assert_eq!(look.text_template.as_deref(), Some("alice"));
-        assert_eq!(look.asset_template.as_deref(), Some("alice"));
+        assert_eq!(look.text, Some(LookText::Literal(raw.into())));
+        assert_eq!(look.asset, Some(LookText::Literal(raw.into())));
+        assert!(look.text.as_ref().unwrap().is_literal());
         assert_eq!(look.dots, 0);
         assert_eq!(look.hidden, None);
 
-        // Empty visible_text still suppresses dots/hidden and shows the prompt/placeholder.
+        // Resolving literal text skips variable expansion and disables Pango markup.
+        let vars = crate::textvars::Vars {
+            user: "ada",
+            time: (12, 34),
+            ..crate::textvars::Vars::default()
+        };
+        let (resolved, markup) = look
+            .asset
+            .as_ref()
+            .unwrap()
+            .resolve(|tmpl| crate::textvars::substitute(tmpl, &vars));
+        assert_eq!(resolved, raw);
+        assert!(!markup);
+
+        // Empty visible_text still suppresses dots/hidden and shows the prompt/placeholder as a
+        // template (with variable expansion and markup enabled).
         let empty = AuthView {
-            prompt_override: Some("Username:"),
+            prompt_override: Some("<b>$USER</b>"),
             visible_text: Some(""),
             password_len: 3,
             ..AuthView::default()
         };
         let look = Look::new(&f, &empty, false);
-        assert_eq!(look.text_template.as_deref(), Some("Username:"));
+        assert_eq!(look.text, Some(LookText::Template("<b>$USER</b>".into())));
+        assert!(!look.text.as_ref().unwrap().is_literal());
+        let (resolved, markup) = look
+            .asset
+            .as_ref()
+            .unwrap()
+            .resolve(|tmpl| crate::textvars::substitute(tmpl, &vars));
+        assert_eq!(resolved, "<b>ada</b>");
+        assert!(markup);
         assert_eq!(look.dots, 0);
         assert_eq!(look.hidden, None);
     }

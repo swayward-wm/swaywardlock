@@ -1,22 +1,59 @@
 //! EGL setup on a client `wl_display`.
 //!
-//! smithay implements [`EGLNativeDisplay`] only for winit windows, X11 and devices. A lock
-//! surface is not a winit window, so this module supplies the Wayland platform from the client's
-//! own `wl_display`. The two platforms below copy the Wayland branch of smithay's winit impl
-//! (`smithay/src/backend/egl/native.rs`). Surfaces use smithay's existing
-//! `EGLNativeSurface for WlEglSurface`.
+//! smithay implements [`EGLNativeDisplay`] and [`EGLNativeSurface`] for Wayland only behind its
+//! `backend_winit` feature (which transitively pulls `winit` and `smithay-client-toolkit`). This
+//! module supplies both directly from the client's own `wl_display` and `WlEglSurface`, matching
+//! the Wayland branch of smithay's `smithay/src/backend/egl/native.rs`.
 
 use std::ffi::c_void;
+use std::sync::Arc;
 
 use anyhow::Context as _;
 use smithay::backend::egl::context::{GlAttributes, PixelFormatRequirements};
-use smithay::backend::egl::native::{EGLNativeDisplay, EGLPlatform};
-use smithay::backend::egl::{ffi, EGLContext, EGLDisplay, EGLSurface};
+use smithay::backend::egl::display::EGLDisplayHandle;
+use smithay::backend::egl::native::{EGLNativeDisplay, EGLNativeSurface, EGLPlatform};
+use smithay::backend::egl::{ffi, wrap_egl_call_ptr, EGLContext, EGLDisplay, EGLError, EGLSurface};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::egl_platform;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Proxy as _};
 use wayland_egl::WlEglSurface;
+
+static SURFACE_ATTRIBUTES: [ffi::egl::types::EGLint; 3] = [
+    ffi::egl::RENDER_BUFFER as ffi::egl::types::EGLint,
+    ffi::egl::BACK_BUFFER as ffi::egl::types::EGLint,
+    ffi::egl::NONE as ffi::egl::types::EGLint,
+];
+
+/// Wrapper around [`WlEglSurface`] implementing [`EGLNativeSurface`] without `backend_winit`.
+struct WaylandSurface(WlEglSurface);
+
+// SAFETY: mirrors smithay's `EGLNativeSurface for WlEglSurface` in `backend/egl/native.rs`.
+unsafe impl EGLNativeSurface for WaylandSurface {
+    unsafe fn create(
+        &self,
+        display: &Arc<EGLDisplayHandle>,
+        config_id: ffi::egl::types::EGLConfig,
+    ) -> Result<*const c_void, EGLError> {
+        wrap_egl_call_ptr(|| unsafe {
+            ffi::egl::CreatePlatformWindowSurfaceEXT(
+                display.handle,
+                config_id,
+                self.0.ptr() as *mut _,
+                SURFACE_ATTRIBUTES.as_ptr(),
+            )
+        })
+    }
+
+    fn resize(&self, width: i32, height: i32, dx: i32, dy: i32) -> bool {
+        self.0.resize(width, height, dx, dy);
+        true
+    }
+
+    fn identifier(&self) -> Option<String> {
+        Some("swayward-ui/Wayland".into())
+    }
+}
 
 /// A client `wl_display` pointer, valid while the [`Connection`] it came from lives.
 struct WaylandDisplay(*mut c_void);
@@ -102,9 +139,15 @@ impl Gpu {
             .pixel_format()
             .context("EGL context has no pixel format")?;
         // SAFETY: the config comes from the renderer's context on the same display.
-        let surface =
-            unsafe { EGLSurface::new(&self.display, pixel_format, context.config_id(), wl_egl) }
-                .context("error creating EGL surface")?;
+        let surface = unsafe {
+            EGLSurface::new(
+                &self.display,
+                pixel_format,
+                context.config_id(),
+                WaylandSurface(wl_egl),
+            )
+        }
+        .context("error creating EGL surface")?;
         // `vsync: false` above only picks a config; Mesa still defaults to swap interval 1, where
         // eglSwapBuffers waits for the previous frame callback. A lock surface on a powered-off
         // output gets none, so the next redraw would block the main thread (keyboard, auth and

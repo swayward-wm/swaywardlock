@@ -16,7 +16,7 @@ miette = { version = "5.10.0", features = ["fancy-no-backtrace"] }
 pango = { version = "0.21.5", features = ["v1_44"] }
 pangocairo = "0.21.5"
 # Same rev as swayward's workspace pin, so code copied from swayward builds unchanged.
-smithay = { git = "https://github.com/Smithay/smithay.git", rev = "0c05927e154463a9973ad3741bef793489c92b3f", default-features = false, features = ["backend_winit", "renderer_gl"] }
+smithay = { git = "https://github.com/Smithay/smithay.git", rev = "0c05927e154463a9973ad3741bef793489c92b3f", default-features = false, features = ["renderer_gl"] }
 tempfile = "3"
 tracing = "0.1"
 wayland-backend = { version = "0.3", features = ["client_system"] }
