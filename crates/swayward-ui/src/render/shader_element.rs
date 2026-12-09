@@ -10,7 +10,6 @@ use smithay::backend::renderer::gles::{
 };
 use smithay::backend::renderer::utils::{CommitCounter, OpaqueRegions};
 use smithay::backend::renderer::DebugFlags;
-use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size};
 
 use super::resources::Resources;
@@ -292,7 +291,6 @@ impl RenderElement<GlesRenderer> for ShaderRenderElement {
         dest: Rectangle<i32, Physical>,
         damage: &[Rectangle<i32, Physical>],
         _opaque_regions: &[Rectangle<i32, Physical>],
-        _cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
         let Some(shader) = Shaders::get_from_frame(frame).program(self.program) else {
             return Ok(());
@@ -371,8 +369,7 @@ impl RenderElement<GlesRenderer> for ShaderRenderElement {
         let has_tint = frame.debug_flags().contains(DebugFlags::TINT);
 
         // render
-        let span_loc = smithay::gpu_span_location!("draw shader");
-        frame.with_profiled_context(span_loc, move |gl| -> Result<(), GlesError> {
+        frame.with_context(move |gl| -> Result<(), GlesError> {
             let program = if has_debug {
                 &shader.0.debug
             } else {

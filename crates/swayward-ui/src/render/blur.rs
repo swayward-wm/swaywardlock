@@ -6,7 +6,6 @@ use anyhow::{ensure, Context as _};
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::gles::{ffi, link_program, GlesError, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{ContextId, Renderer as _, Texture as _};
-use smithay::gpu_span_location;
 use smithay::utils::{Buffer, Size};
 
 use crate::render::shaders::Shaders;
@@ -196,7 +195,7 @@ impl Blur {
             "output texture has a non-unique reference"
         );
 
-        renderer.with_profiled_context(gpu_span_location!("Blur::render"), |gl| unsafe {
+        renderer.with_context(|gl| unsafe {
             while gl.GetError() != ffi::NO_ERROR {}
 
             gl.Disable(ffi::BLEND);

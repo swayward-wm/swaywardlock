@@ -15,7 +15,6 @@ use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement, Unde
 use smithay::backend::renderer::gles::{ffi, GlesError, GlesFrame, GlesRenderer, GlesTexture};
 use smithay::backend::renderer::utils::{CommitCounter, OpaqueRegions};
 use smithay::backend::renderer::{ContextId, Frame as _, Renderer as _, Texture as _};
-use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Logical, Physical, Point, Rectangle, Scale, Size};
 
 /// A texture with a transparent border, ready to be drawn rotated. Clones share the texture and
@@ -179,7 +178,6 @@ impl RenderElement<GlesRenderer> for RotatedTextureElement {
         dest: Rectangle<i32, Physical>,
         damage: &[Rectangle<i32, Physical>],
         _opaque_regions: &[Rectangle<i32, Physical>],
-        _cache: Option<&UserDataMap>,
     ) -> Result<(), GlesError> {
         if frame.context_id() != self.tex.context {
             tracing::warn!("trying to render texture from different renderer");
@@ -236,8 +234,8 @@ impl RenderElement<GlesRenderer> for RotatedTextureElement {
         );
         if let Err(err) = frame.render_texture(
             &self.tex.texture,
-            tex_matrix,
-            Mat3::IDENTITY,
+            tex_matrix.to_cols_array_2d().into(),
+            Mat3::IDENTITY.to_cols_array_2d().into(),
             Some(instances),
             self.alpha,
             None,

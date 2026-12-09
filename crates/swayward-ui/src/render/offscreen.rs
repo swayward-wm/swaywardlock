@@ -8,7 +8,6 @@ use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement
 use smithay::backend::renderer::element::{Element, RenderElement};
 use smithay::backend::renderer::gles::{GlesError, GlesRenderer, GlesTarget, GlesTexture};
 use smithay::backend::renderer::{Bind as _, Color32F, Frame as _, Offscreen as _, Renderer as _};
-use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Physical, Rectangle, Scale, Size, Transform};
 
 pub fn encompassing_geo(
@@ -109,14 +108,8 @@ fn render_elements(
         if let Some(mut damage) = output_rect.intersection(dst) {
             damage.loc -= dst.loc;
 
-            let cache = UserDataMap::new();
-            if element.is_framebuffer_effect() {
-                element
-                    .capture_framebuffer(&mut frame, src, dst, &cache)
-                    .context("error in capture_framebuffer()")?;
-            }
             element
-                .draw(&mut frame, src, dst, &[damage], &[], Some(&cache))
+                .draw(&mut frame, src, dst, &[damage], &[])
                 .context("error drawing element")?;
         }
     }
