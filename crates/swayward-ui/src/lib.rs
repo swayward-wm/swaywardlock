@@ -2,6 +2,7 @@
 
 #[allow(dead_code)] // copied from swayward wholesale; not every helper is used here
 pub mod animation;
+pub mod canvas;
 pub mod config;
 pub mod egl;
 pub mod render;

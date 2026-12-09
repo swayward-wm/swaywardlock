@@ -69,7 +69,7 @@ pub fn start(
         .scales
         .as_ref()
         .map(|m| m.attach(surface.wl_surface(), qh));
-    surface.size = (DEFAULT_SIZE.0 as i32, DEFAULT_SIZE.1 as i32).into();
+    surface.canvas.size = (DEFAULT_SIZE.0 as i32, DEFAULT_SIZE.1 as i32).into();
     app.surfaces.push(surface);
 
     let stamps = stamps(&options.files);
@@ -116,7 +116,7 @@ fn poll(app: &mut App) {
             tracing::info!("preview: config reloaded");
             preview.stamps = stamps(&files);
             preview.options.files = files;
-            app.images = Images::load_all(&config);
+            app.images = Images::load_all(&config.widgets);
             app.state = LockState::new(&config.general);
             app.reload.stop(&app.handle);
             let screens = app.reload.screens();
@@ -173,10 +173,10 @@ impl WindowHandler for App {
         else {
             return;
         };
-        let current = self.surfaces[index].size;
+        let current = self.surfaces[index].canvas.size;
         let w = configure.new_size.0.map_or(current.w, |w| w.get() as i32);
         let h = configure.new_size.1.map_or(current.h, |h| h.get() as i32);
-        self.surfaces[index].size = (w, h).into();
+        self.surfaces[index].canvas.size = (w, h).into();
         self.surfaces[index].configured = true;
         self.reconfigure(index);
     }

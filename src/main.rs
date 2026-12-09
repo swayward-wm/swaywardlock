@@ -469,7 +469,7 @@ fn run(
     let images = if cli.immediate_render {
         Images::default()
     } else {
-        Images::load_all(&config)
+        Images::load_all(&config.widgets)
     };
 
     let auth = match &config.auth.pam_service {
@@ -746,7 +746,7 @@ impl App {
         }
         // A compositor may wait for our first frame before sending `locked`; that frame is
         // already on screen at full opacity, and fading in now would flash it to black.
-        let shown = self.surfaces.iter().any(|s| s.presented);
+        let shown = self.surfaces.iter().any(|s| s.canvas.presented);
         if shown && !self.no_fade_in {
             tracing::debug!("a frame was shown before locked; no fade-in");
         }
@@ -975,13 +975,7 @@ impl App {
                 opacity: self.fades.opacity(),
                 clock: self.fades.clock(),
             };
-            if let Err(err) = surface.draw(
-                &mut gpu.renderer,
-                &self.config,
-                &self.images,
-                &self.state,
-                &dynamic,
-            ) {
+            if let Err(err) = surface.draw(gpu, &self.config, &self.images, &self.state, &dynamic) {
                 tracing::warn!("error drawing: {err:#}");
             }
         }
@@ -997,7 +991,7 @@ impl App {
                 && self
                     .surfaces
                     .iter()
-                    .any(|s| s.field_animating || s.ring_animating))
+                    .any(|s| s.canvas.has_active_animations()))
     }
 
     /// Keep the redraw ticker running while an animation is, and wake once for the earliest
@@ -1008,7 +1002,7 @@ impl App {
         let trials: Vec<(usize, bool)> = self
             .surfaces
             .iter_mut()
-            .flat_map(|s| std::mem::take(&mut s.trials))
+            .flat_map(|s| s.canvas.take_trials())
             .collect();
         if !trials.is_empty() {
             if self.reload.settle(&trials) {
@@ -1020,7 +1014,10 @@ impl App {
         let wake = if self.fades.unlock_when_done {
             None
         } else {
-            self.surfaces.iter().filter_map(|s| s.field_wake).min()
+            self.surfaces
+                .iter()
+                .filter_map(|s| s.canvas.next_wake())
+                .min()
         };
         if self.field_timer.as_ref().map(|(_, at)| *at) == wake {
             return;
@@ -1049,8 +1046,8 @@ impl App {
         };
         let s = &mut self.surfaces[index];
         s.scale_known = true;
-        if s.scale != scale {
-            s.scale = scale;
+        if s.canvas.scale != scale {
+            s.canvas.scale = scale;
             if s.configured {
                 self.reconfigure(index);
             }
@@ -1075,7 +1072,7 @@ impl App {
             let b = s.buffer_size();
             screens.buffer.0 = screens.buffer.0.max(b.w.max(0) as u32);
             screens.buffer.1 = screens.buffer.1.max(b.h.max(0) as u32);
-            screens.scale = screens.scale.max(s.scale);
+            screens.scale = screens.scale.max(s.canvas.scale);
         }
         self.reload.set_screens(screens);
         let surface = &mut self.surfaces[index];
@@ -1102,13 +1099,7 @@ impl App {
             opacity: self.fades.opacity(),
             clock: self.fades.clock(),
         };
-        if let Err(err) = surface.draw(
-            &mut gpu.renderer,
-            &self.config,
-            &self.images,
-            &self.state,
-            &dynamic,
-        ) {
+        if let Err(err) = surface.draw(gpu, &self.config, &self.images, &self.state, &dynamic) {
             tracing::warn!("error drawing: {err:#}");
         }
         self.after_draw();
@@ -1171,10 +1162,10 @@ impl SessionLockHandler for App {
         // by now; wp_fractional_scale corrects a fractional output (sent rounded up).
         if !s.scale_known {
             if let Some(info) = s.output().and_then(|o| self.outputs.info(o)) {
-                s.scale = f64::from(info.scale_factor.max(1));
+                s.canvas.scale = f64::from(info.scale_factor.max(1));
             }
         }
-        s.size = (w as i32, h as i32).into();
+        s.canvas.size = (w as i32, h as i32).into();
         s.configured = true;
         self.reconfigure(index);
     }

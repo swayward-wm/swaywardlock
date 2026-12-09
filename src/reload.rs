@@ -895,7 +895,7 @@ mod discrimination_tests {
         ))
         .unwrap();
         let event_loop = calloop::EventLoop::try_new().unwrap();
-        let mut images = Images::load_all(&config);
+        let mut images = Images::load_all(&config.widgets);
         let mut r =
             Reload::new(&config, &images, Screens::default(), &event_loop.handle()).unwrap();
         let (tx, rx) = calloop::channel::channel();
@@ -1315,7 +1315,7 @@ mod discrimination_tests {
             path.display()
         );
         let (config, event_loop, mut r) = fixture(&text);
-        let mut images = Images::load_all(&config);
+        let mut images = Images::load_all(&config.widgets);
         assert!(images.contains(&path));
         assert!(r.on_decoded(loaded()));
         r.settle(&[(0, true)]);
