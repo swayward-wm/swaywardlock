@@ -1002,7 +1002,9 @@ impl WidgetCanvas {
                         scale,
                         &mut elements,
                     );
-                    self.rects.push((i, rect));
+                    if let Some(rect) = rect {
+                        self.rects.push((i, rect));
+                    }
                     self.field_animating |= animating;
                     self.field_wake = match (self.field_wake, wake) {
                         (Some(a), Some(b)) => Some(a.min(b)),
@@ -1452,7 +1454,8 @@ fn render_background(
     Ok(buf)
 }
 
-/// Draw one input field. Returns `(animating, next_wake, logical_rect)`.
+/// Draw one input field. Returns `(animating, next_wake, logical_rect)`, where `logical_rect`
+/// is `None` when the field has faded out completely (`alpha <= 0`).
 #[allow(clippy::too_many_arguments)]
 fn draw_input_field(
     renderer: &mut GlesRenderer,
@@ -1465,7 +1468,7 @@ fn draw_input_field(
     output: Size<f64, Logical>,
     scale: f64,
     elements: &mut Vec<CanvasElement>,
-) -> (bool, Option<Duration>, Rectangle<f64, Logical>) {
+) -> (bool, Option<Duration>, Option<Rectangle<f64, Logical>>) {
     use crate::render::input_field::{dot_rects, dot_size, Look};
     let fail_shown = auth.auth == AuthState::Invalid;
     let look = Look::new(f, auth, fail_shown);
@@ -1510,10 +1513,12 @@ fn draw_input_field(
     } else {
         auth.password_len
     };
+    let has_input = anim_len > 0 || auth.visible_text.is_some_and(|t| !t.is_empty());
     c.anim.update(
         &Inputs {
             fade_on_empty: f.fade_on_empty,
             len: anim_len,
+            has_input,
             checking: auth.auth == AuthState::Validating,
             check_text_empty: f.check.text.is_empty(),
             width: config_size.w,
@@ -1526,15 +1531,19 @@ fn draw_input_field(
         clock,
         animations,
     );
+    let alpha = c.anim.alpha();
+    if alpha <= 0. {
+        return (c.anim.animating(), c.anim.next_wake(), None);
+    }
+
     let size = Size::<f64, Logical>::from((c.anim.width(), config_size.h));
     let outer = size + Size::from((2. * ow, 2. * ow));
     let loc = place(&f.common, outer, output);
-    let rect = Rectangle::new(loc, outer);
-    let status = (c.anim.animating(), c.anim.next_wake(), rect);
-    let alpha = c.anim.alpha();
-    if alpha <= 0. {
-        return status;
-    }
+    let status = (
+        c.anim.animating(),
+        c.anim.next_wake(),
+        Some(Rectangle::new(loc, outer)),
+    );
 
     let inner_loc = Point::<f64, Logical>::from((loc.x + ow, loc.y + ow));
     let outer_radius =

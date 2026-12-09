@@ -16,8 +16,11 @@ use crate::render::input_field::{oklab_to_srgb, srgb_to_oklab};
 pub struct Inputs {
     /// `fade-on-empty`: the timeout in ms, or `None` when the field never fades.
     pub fade_on_empty: Option<u32>,
-    /// Typed characters.
+    /// Typed characters (masked dots). Zero when displaying literal `visible_text`.
     pub len: usize,
+    /// True when the field has non-empty input (masked password or literal `visible_text`), so
+    /// `fade-on-empty` keeps the field visible even when `len == 0`.
+    pub has_input: bool,
     /// Authenticating right now.
     pub checking: bool,
     /// The check text is empty (dots then stay while checking).
@@ -226,7 +229,7 @@ impl FieldAnim {
             self.allow_fade_out = false;
             return;
         };
-        let used = i.len > 0 || i.checking;
+        let used = i.len > 0 || i.has_input || i.checking;
         if used {
             self.allow_fade_out = false;
             self.fade_deadline = None;
@@ -367,6 +370,7 @@ mod tests {
         Inputs {
             fade_on_empty: Some(2000),
             len: 0,
+            has_input: false,
             checking: false,
             check_text_empty: true,
             width: 100.,
@@ -413,6 +417,39 @@ mod tests {
         r.at(1200, &Inputs { len: 1, ..inputs() });
         assert_eq!(r.anim.alpha(), 1.);
         assert!(!r.anim.animating());
+    }
+
+    #[test]
+    fn visible_text_keeps_field_visible_past_fade_on_empty_with_zero_dots() {
+        let mut r = Rig::new(anims(100));
+        // Visible text: len == 0 (no password dots), has_input == true, text_width set.
+        let visible = Inputs {
+            fade_on_empty: Some(2000),
+            len: 0,
+            has_input: true,
+            text_width: Some(150.),
+            ..inputs()
+        };
+        r.at(1000, &visible);
+        r.at(1200, &visible);
+        assert_eq!(r.anim.alpha(), 1.);
+        assert_eq!(r.anim.dots(), 0.);
+        assert!((r.anim.width() - 190.).abs() < 0.01);
+        assert!(r.anim.next_wake().is_none());
+
+        // Well past the 2000ms fade_on_empty timeout, the field remains fully visible with 0 dots.
+        r.at(10_000, &visible);
+        assert_eq!(r.anim.alpha(), 1.);
+        assert_eq!(r.anim.dots(), 0.);
+        assert!(r.anim.next_wake().is_none());
+
+        // Clearing visible text arms the fade-on-empty timer and fades out after the timeout.
+        let empty = inputs();
+        r.at(10_100, &empty);
+        assert_eq!(r.anim.next_wake(), Some(ms(12_100)));
+        r.at(12_100, &empty);
+        r.at(12_250, &empty);
+        assert_eq!(r.anim.alpha(), 0.);
     }
 
     #[test]
