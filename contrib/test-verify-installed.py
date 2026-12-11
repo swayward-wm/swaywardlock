@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Staged CLI regression checks, not package-manager or published-artifact verification.
 
-Run inside swayward-dev with a default-feature binary:
+Run inside `nix develop` with a default-feature binary:
     python3 contrib/test-verify-installed.py target/gate-normal/debug/swaywardlock
 Only the installed absolute prefixes are redirected; the verifier and its inputs are real.
 """

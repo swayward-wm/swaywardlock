@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The local and CI gate. Run inside the dev container (needs sway, wtype, grim, pam-devel, and
-# python3-pytest, python3-pytest-xdist, python3-pytest-timeout).
+# The local and CI gate. Run inside `nix develop` (needs sway, wtype, grim,
+# pam-devel, scdoc, and pytest / pytest-xdist / pytest-timeout).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -57,6 +57,7 @@ if [ "$mode" != --slow ]; then
     step clippy-default env CARGO_TARGET_DIR="$normal_target" cargo clippy --workspace --all-targets -- -D warnings
     step clippy-test-auth cargo clippy -p swaywardlock --all-targets --features test-auth -- -D warnings
     step test-default env CARGO_TARGET_DIR="$normal_target" cargo test --workspace
+    step build-default env CARGO_TARGET_DIR="$normal_target" cargo build -p swaywardlock
     step build-test-auth-fast cargo build -p swaywardlock --features test-auth
     step swaylock-converter env SWAYWARDLOCK="$bin" python3 contrib/test-swaylock-to-kdl.py
     step hyprlock-converter env SWAYWARDLOCK="$bin" python3 contrib/test-hyprlock-to-kdl.py
@@ -65,6 +66,7 @@ if [ "$mode" != --slow ]; then
     step doc-kdl python3 contrib/check-doc-kdl "$bin"
     # The release metadata (version, tag, PKGBUILD, spec) must agree.
     step release-metadata contrib/test-release-consistency
+    step verify-installed python3 contrib/test-verify-installed.py "$normal_target/debug/swaywardlock"
     step installer timeout 120 python3 contrib/test-install.py
     step completions-bash completions bash
     step completions-zsh completions zsh
