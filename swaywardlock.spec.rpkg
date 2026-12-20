@@ -68,6 +68,8 @@ VCS:            {{{ git_dir_vcs }}}
 Source:         {{{ git_dir_pack }}}
 
 BuildRequires:  cargo-rpm-macros >= 26
+BuildRequires:  rust >= 1.87
+BuildRequires:  cargo >= 1.87
 BuildRequires:  pam-devel
 BuildRequires:  pkgconfig(pango)
 BuildRequires:  pkgconfig(cairo)

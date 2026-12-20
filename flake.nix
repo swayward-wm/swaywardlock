@@ -184,5 +184,39 @@
       overlays.default = final: _: {
         swaywardlock = final.callPackage swaywardlock-package { };
       };
+
+      nixosModules = rec {
+        swaywardlock =
+          {
+            config,
+            lib,
+            pkgs,
+            ...
+          }:
+          let
+            cfg = config.programs.swaywardlock;
+            system = pkgs.stdenv.hostPlatform.system;
+          in
+          {
+            options.programs.swaywardlock = {
+              enable = lib.mkEnableOption "swaywardlock, screen locker for the swayward-wm family";
+
+              package = lib.mkOption {
+                type = lib.types.package;
+                default = self.packages.${system}.swaywardlock;
+                defaultText = lib.literalExpression "swaywardlock.packages.\${pkgs.stdenv.hostPlatform.system}.swaywardlock";
+                description = "The swaywardlock package to install.";
+              };
+            };
+
+            config = lib.mkIf cfg.enable {
+              environment.systemPackages = [ cfg.package ];
+              # Required on NixOS so PAM password authentication works.
+              security.pam.services.swaywardlock = { };
+            };
+          };
+
+        default = swaywardlock;
+      };
     };
 }
