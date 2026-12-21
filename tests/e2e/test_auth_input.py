@@ -8,6 +8,7 @@ stay single samples; only positive readiness/end-state checks use settled pollin
 import contextlib
 import os
 import re
+import shlex
 import signal
 import subprocess
 import time
@@ -847,3 +848,75 @@ def test_fingerprint_flood_inside_method_call(desktop, method, i):
         assert locker.wait_exit(10) == 0, f"fingerprint: flood in {method} stalled the locker\n{log()}"
         assert f"FLOOD in {method}" in log(), log()
         assert _ordered(log(), "status verify-no-match", "status verify-match"), log()
+
+
+@contextlib.contextmanager
+def _activatable_bus(env, name, *statuses):
+    """A private bus configured to D-Bus-activate fake-fprintd on demand (not started up front)."""
+    busdir = env.path(f"bus-{name}")
+    servicedir = busdir / "services"
+    servicedir.mkdir(parents=True)
+    address = f"unix:path={busdir / 'sock'}"
+    fake_log = env.path(_log(f"fprintd-activated-{name}"))
+    wrapper = busdir / "activate-fprintd"
+    cmd = " ".join(shlex.quote(str(a)) for a in [env.contrib("fake-fprintd"), *statuses])
+    wrapper.write_text(
+        "#!/bin/sh\n"
+        f"export DBUS_SYSTEM_BUS_ADDRESS={shlex.quote(address)}\n"
+        f"exec {cmd} >> {shlex.quote(str(fake_log))} 2>&1\n"
+    )
+    wrapper.chmod(0o755)
+    (servicedir / "net.reactivated.Fprint.service").write_text(
+        "[D-BUS Service]\n"
+        "Name=net.reactivated.Fprint\n"
+        f"Exec={wrapper}\n"
+    )
+    conf = busdir / "bus.conf"
+    conf.write_text(
+        '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"\n'
+        ' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">\n'
+        "<busconfig>\n"
+        "  <type>session</type>\n"
+        f"  <listen>{address}</listen>\n"
+        f"  <servicedir>{servicedir}</servicedir>\n"
+        '  <policy context="default">\n'
+        '    <allow send_destination="*" eavesdrop="true"/>\n'
+        '    <allow eavesdrop="true"/>\n'
+        '    <allow own="*"/>\n'
+        "  </policy>\n"
+        "</busconfig>\n"
+    )
+    buslog = _log(f"dbus-{name}")
+    bus = env.spawn(["dbus-daemon", f"--config-file={conf}", "--nofork"], log=buslog)
+    try:
+        assert poll(lambda: (busdir / "sock").is_socket()), f"fingerprint activation: bus not ready\n{env.log_text(buslog)}"
+        yield {"DBUS_SYSTEM_BUS_ADDRESS": address}, lambda: _read(fake_log)
+    finally:
+        _stop(bus)
+
+
+def test_fingerprint_dbus_activation(desktop):
+    """When fprintd is not running at start, GetDefaultDevice activates it via D-Bus and pins
+    its unique sender so unlock and signal-forgery checks both work."""
+    env = desktop
+    config = 'background { color "#000000"; }\n' + OFF + 'auth { fingerprint { retry-delay-ms 100; }; }\n'
+
+    with _activatable_bus(env, "match", "verify-match") as (child_env, log):
+        assert log() == "", "fingerprint activation: fake-fprintd must not run before the locker starts"
+        locker = _locker(env, "fingerprint activate match", config, env=child_env)
+        assert locker.wait_exit() == 0, f"fingerprint activation: a match unlocks\n{locker.log_text()}\n{log()}"
+        env.expect_unlocked("fingerprint activation")
+        assert poll(lambda: "Release" in log()), f"fingerprint activation: device released on exit\n{log()}"
+        assert "REFUSED" not in log() and _ordered(
+            log(), "Claim", "VerifyStart any", "status verify-match", "VerifyStop", "Release"
+        ), f"fingerprint activation: unexpected call order\n{log()}"
+
+    with _activatable_bus(env, "forgery") as (child_env, log):
+        assert log() == "", "fingerprint activation: fake-fprintd must not run before the locker starts"
+        locker = _locker(env, "fingerprint activate forgery", config, env=child_env)
+        assert poll(lambda: "VerifyStart" in log()), f"fingerprint activation: scan not started\n{log()}"
+        _tool(env, "forge-fprint", "broadcast", child_env=child_env)
+        _tool(env, "forge-fprint", "directed", child_env=child_env)
+        time.sleep(1.5)
+        assert locker.alive(), "fingerprint activation: forged VerifyStatus must not unlock"
+        _unlock(locker)
