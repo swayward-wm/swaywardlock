@@ -19,11 +19,14 @@
 //! unlock request, the same path as a PAM success.
 //!
 //! Signals are trusted only from the connection that owns `net.reactivated.Fprint` (or
-//! `org.freedesktop.login1`) when we start, compared by unique name. The system bus lets any
-//! client send a signal addressed to us, and zbus cannot match a well-known sender name locally,
-//! so filtering by the well-known name would accept a forged `verify-match` from any local
-//! process. If fprintd restarts (a new unique name), fingerprint unlock stops for this lock: the
-//! bus's `NameOwnerChanged` for the old unique name clears the prompt and sets `$FPRINTFAIL`.
+//! `org.freedesktop.login1`) when we start, compared by unique name. `GetDefaultDevice` is sent
+//! to the well-known name `net.reactivated.Fprint` so the bus activates fprintd if it is not
+//! running, and the reply's unique sender is pinned for all later calls and signal checks. The
+//! system bus lets any client send a signal addressed to us, and zbus cannot match a well-known
+//! sender name locally, so filtering by the well-known name would accept a forged `verify-match`
+//! from any local process. If fprintd restarts (a new unique name), fingerprint unlock stops for
+//! this lock: the bus's `NameOwnerChanged` for the old unique name clears the prompt and sets
+//! `$FPRINTFAIL`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -160,11 +163,30 @@ fn is_gone(msg: &zbus::Message, name: &OwnedUniqueName) -> bool {
             .is_ok_and(|(n, _, new)| n == name.as_str() && new.is_empty())
 }
 
+/// The unique connection name that sent `msg` (e.g. `:1.42`).
+fn unique_sender(msg: &zbus::Message) -> anyhow::Result<OwnedUniqueName> {
+    let header = msg.header();
+    let sender = header
+        .sender()
+        .filter(|s| s.as_str().starts_with(':'))
+        .ok_or_else(|| anyhow::anyhow!("GetDefaultDevice reply had no unique sender"))?;
+    Ok(sender.to_owned().into())
+}
+
 fn run(o: &Options, events: &Sender<FprintEvent>, prompted: &mut bool) -> anyhow::Result<()> {
     let conn = Connection::system()?;
-    let fprintd = owner(&conn, FPRINT)?;
-    let manager = Proxy::new(&conn, fprintd.clone(), MANAGER_PATH, MANAGER)?;
-    let path: OwnedObjectPath = manager.call("GetDefaultDevice", &())?;
+    // Call GetDefaultDevice via the well-known name so the bus activates fprintd if it is not
+    // running (fprintd exits after an idle timeout). Pin the reply's unique sender for every later
+    // call and signal check.
+    let reply = conn.call_method(
+        Some(FPRINT),
+        MANAGER_PATH,
+        Some(MANAGER),
+        "GetDefaultDevice",
+        &(),
+    )?;
+    let fprintd = unique_sender(&reply)?;
+    let path: OwnedObjectPath = reply.body().deserialize()?;
     tracing::info!(
         "fprint: using device {} on {}",
         path.as_str(),
@@ -534,5 +556,20 @@ mod tests {
             &name_owner_changed(bus, (":1.7", "", ":1.7")),
             &fprintd
         ));
+    }
+
+    #[test]
+    fn unique_sender_requires_a_unique_connection_name() {
+        let from_peer = name_owner_changed(":1.42", ("", "", ""));
+        assert_eq!(unique_sender(&from_peer).unwrap().as_str(), ":1.42");
+
+        let from_bus = name_owner_changed("org.freedesktop.DBus", ("", "", ""));
+        assert!(unique_sender(&from_bus).is_err());
+
+        let no_sender = zbus::Message::signal("/a", "a.b", "C")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        assert!(unique_sender(&no_sender).is_err());
     }
 }
