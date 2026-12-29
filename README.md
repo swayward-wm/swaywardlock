@@ -67,6 +67,7 @@ A custom hyprlock-style layout, with oversized widgets and an unblurred wallpape
 
 ## More
 
+- [Install instructions (APT, Arch Pacman, Fedora Copr, Nix, source)](docs/INSTALL.md)
 - [Installing, PAM and fingerprints, trying it safely, working on a layout](docs/USING.md)
 - `man swaywardlock`: options, signals, exit codes, keys and the config nodes
 - [Design and full config reference](docs/specs/2026-10-19-swaywardlock.md)
