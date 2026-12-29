@@ -282,7 +282,12 @@ fn run(o: &Options, events: &Sender<FprintEvent>, prompted: &mut bool) -> anyhow
         };
         let msg = match received {
             Ok(msg) => msg,
-            Err(RecvTimeoutError::Disconnected) => break,
+            Err(RecvTimeoutError::Disconnected) => {
+                // The pump ended (the bus connection is gone): no result can arrive any more.
+                tracing::warn!("fprint: lost the bus; fingerprint unlock stops");
+                let _ = events.send(FprintEvent::Unavailable(UNAVAILABLE.into()));
+                break;
+            }
             Err(RecvTimeoutError::Timeout) => {
                 restart_at = None;
                 if let Err(err) = start(&mut scan, "Could not match fingerprint. Try again.") {
@@ -340,6 +345,7 @@ fn run(o: &Options, events: &Sender<FprintEvent>, prompted: &mut bool) -> anyhow
                     restart_at = None;
                     if let Err(err) = start(&mut scan, &o.ready_message) {
                         tracing::warn!("fprint: could not restart scanning after wake: {err:#}");
+                        let _ = events.send(FprintEvent::Unavailable(UNAVAILABLE.into()));
                     }
                 }
                 continue;
@@ -388,6 +394,8 @@ fn run(o: &Options, events: &Sender<FprintEvent>, prompted: &mut bool) -> anyhow
                     }
                     Next::Stop(why) => {
                         let _ = events.send(FprintEvent::Failed(why.into()));
+                        // Nobody reads a finger any more; the reason stays in `$FPRINTFAIL`.
+                        let _ = events.send(FprintEvent::Prompt(String::new()));
                         break;
                     }
                     Next::Ignore => {}

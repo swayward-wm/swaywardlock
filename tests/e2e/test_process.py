@@ -424,6 +424,27 @@ def test_broken_stderr(lock_env):
             _exit(lock, 0, f"broken stderr ({mode}): {what} unlocks, exit code")
 
 
+def test_bad_config_with_broken_stderr_still_locks(lock_env):
+    env = lock_env
+    config = env.path("bad.kdl")
+    config.write_text("ring-indicator { radius 0; }")
+    ready = env.path("ready-bad")
+    r, w = os.pipe()
+    os.close(r)
+    try:
+        # Shell redirection fixes fd 9, as in test_ready_fd.
+        proc = subprocess.Popen(
+            ["sh", "-c", 'exec 9>"$1"; shift; exec "$@"', "sh", ready, env.binary, "-c", config, "--ready-fd", "9"],
+            env=env.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=w, start_new_session=True)
+    finally:
+        os.close(w)
+    env.procs.append(proc)
+    lock = Locker(env, proc, "bad-broken-stderr.log")
+    assert poll(lambda: ready.exists() and ready.read_bytes() == b"\n", timeout=5), "bad config, broken stderr: never locked"
+    lock.signal(signal.SIGUSR1)
+    _exit(lock, 0, "bad config, broken stderr: SIGUSR1 unlocks")
+
+
 def test_no_display(lock_env):
     lock = lock_env.locker(env={"WAYLAND_DISPLAY": "does-not-exist"}, log="no-display.log")
     _exit(lock, 1, "no display: exit code")

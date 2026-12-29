@@ -6,7 +6,7 @@ and GitHub Releases.
 
 ## Debian / Ubuntu (APT)
 
-Signed APT repository (Ubuntu 24.04+ / Debian 12+, `amd64`):
+Signed APT repository (Ubuntu 24.04+, `amd64`; Debian 13 is untested):
 
 ```sh
 curl -fsSL https://martintrojer.github.io/apt/martintrojer.gpg \
@@ -38,7 +38,7 @@ cat <<'EOF' | sudo tee -a /etc/pacman.conf >/dev/null
 Server = https://martintrojer.github.io/arch/$arch
 EOF
 
-sudo pacman -Sy swaywardlock
+sudo pacman -Syu swaywardlock
 ```
 
 ## Fedora (Copr)
@@ -55,6 +55,10 @@ Install from the flake:
 ```sh
 nix profile install github:swayward-wm/swaywardlock
 ```
+
+**This does not install a PAM service.** Without `/etc/pam.d/swaywardlock`, swaywardlock still
+locks but refuses every password. On NixOS use the module below; on other distributions set up
+PAM first, see [Nix](USING.md#nix) and [Manual PAM setup](USING.md#manual-pam-setup) in USING.md.
 
 Or add `github:swayward-wm/swaywardlock` as a flake input and enable
 `nixosModules.default` (which also wires PAM).

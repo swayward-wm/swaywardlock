@@ -81,7 +81,7 @@ jobs:
         run: cargo build --frozen --release
 
       - name: Test
-        run: cargo test --frozen --release -- --nocapture
+        run: cargo test --frozen --release --workspace -- --nocapture
 
       - name: Check the binary has no test hooks
         # The packaged binary must contain neither the test-auth password nor
@@ -130,13 +130,14 @@ jobs:
             echo "              libegl1 libgl1-mesa-dri login python3"
             echo
             echo "Install share/pam.d/swaywardlock as /etc/pam.d/swaywardlock (as root)."
-            echo "swaywardlock refuses to lock without it, and without 'login' (which"
-            echo "owns /etc/pam.d/login, included by that file) every password fails."
+            echo "Without it, swaywardlock still locks but refuses every password; so it does"
+            echo "without 'login' (which owns /etc/pam.d/login, included by that file)."
             echo "The man page is share/swaywardlock.1; the examples are in share/examples."
             echo "The Ubuntu .deb does all of this for you."
           } > "$stage/RUNTIME.txt"
           install -Dm644 README.md "$stage/README.md"
           install -Dm644 docs/USING.md "$stage/docs/USING.md"
+          install -Dm644 docs/INSTALL.md "$stage/docs/INSTALL.md"
           install -Dm644 docs/screenshots/README.md "$stage/docs/screenshots/README.md"
           install -Dm644 -t "$stage/docs/screenshots" docs/screenshots/*.png
           # The tarball still omits design documents; point those links at the exact tag.
@@ -200,6 +201,7 @@ jobs:
           "$stage/bin/swaywardlock" --version
           cmp "$stage/share/pam.d/swaywardlock" pam/swaywardlock
           test -s "$stage/docs/USING.md"
+          cmp "$stage/docs/INSTALL.md" docs/INSTALL.md
           cmp "$stage/docs/screenshots/README.md" docs/screenshots/README.md
           for shot in docs/screenshots/*.png; do
             cmp "$stage/$shot" "$shot"

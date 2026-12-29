@@ -14,6 +14,7 @@ mod screencopy;
 mod state;
 mod surface;
 
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -246,14 +247,15 @@ fn main() -> ExitCode {
     let (config, config_files) = match loaded {
         Ok(loaded) => loaded,
         // A locker that refuses to lock leaves `swayidle before-sleep` suspending an unlocked
-        // session: lock with the defaults instead (validate and --preview still fail).
+        // session: lock with the defaults instead (validate and --preview still fail). Not
+        // eprintln!: it panics when stderr is gone, an abort before the lock.
         Err(err) if cli.command.is_none() && !cli.preview => {
-            eprintln!("{err:?}");
+            let _ = writeln!(std::io::stderr(), "{err:?}");
             tracing::warn!("the config is unusable; locking with the default config instead");
             (Config::default(), Vec::new())
         }
         Err(err) => {
-            eprintln!("{err:?}");
+            let _ = writeln!(std::io::stderr(), "{err:?}");
             return ExitCode::from(EXIT_NEVER_LOCKED);
         }
     };
@@ -1807,7 +1809,6 @@ mod tests {
 
     #[test]
     fn lossy_writer_swallows_a_broken_pipe() {
-        use std::io::Write as _;
         let (read, write) = std::io::pipe().unwrap();
         drop(read);
         let mut out = Lossy(write);

@@ -210,6 +210,25 @@ class Translate(unittest.TestCase):
         r = run("--args", "swaylock -i '*.png'")
         self.assertIn("warning: --image: '*.png' needs shell expansion", r.stderr)
 
+    def test_quoted_and_escaped_image_paths_are_unquoted_like_wordexp(self):
+        for value, path in (
+            ('"/srv/my walls/a.png"', "/srv/my walls/a.png"),
+            ("'/srv/my walls/a.png'", "/srv/my walls/a.png"),
+            (r"/srv/my\ walls/a.png", "/srv/my walls/a.png"),
+            (r"/srv/my\ walls/a b.png", "/srv/my walls/a b.png"),
+            # swaylock joins wordexp's words again, so unquoted spaces stay.
+            ("/srv/my walls/a  b.png", "/srv/my walls/a  b.png"),
+            # Unbalanced quotes: wordexp fails and swaylock uses the path as it is.
+            ("/srv/it's.png", "/srv/it's.png"),
+            ('"$SWAYLOCK_TEST_DIR/a b.png"', "/srv/walls/a b.png"),
+        ):
+            with self.subTest(value=value):
+                os.environ["SWAYLOCK_TEST_DIR"] = "/srv/walls"
+                r = self.config(f"image={value}\nimage=DP-1:{value}\n")
+                self.assertEqual(r.stdout.count(f'path "{path}"'), 2, r.stdout)
+                self.assertNotIn("warning:", r.stderr)
+                self.validate(r.stdout)
+
     def test_c_number_parsing_and_flag_precedence(self):
         r = run("--args", "swaylock --indicator-radius 0x40 --indicator-thickness 010 -K -k")
         self.assertIn("radius 64", r.stdout)

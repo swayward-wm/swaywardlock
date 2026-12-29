@@ -180,16 +180,17 @@ pub fn current_ids() -> ([u32; 4], bool) {
     }
 }
 
-/// At least this many descriptors must be available, or the locker refuses to lock. A locked
-/// session measured about 30 (Wayland, EGL/Mesa, eventfds, timers, PAM, `cmd[]` pipes); with
-/// 16 or 17 it locked and then crashed or failed, leaving a session nobody could unlock.
+/// With fewer descriptors than this the locker still locks, but with a solid colour and without
+/// PAM, so it refuses every password. A full lock measured about 30 (Wayland, EGL/Mesa, eventfds,
+/// timers, PAM, `cmd[]` pipes); with 16 or 17 it locked and then crashed or failed, leaving a
+/// session nobody could unlock.
 const MIN_FDS: libc::rlim_t = 64;
 /// The soft limit is raised to at most this (the usual default), so `cmd[]` children never get
 /// a soft limit above what they would normally see.
 const RAISED_FDS: libc::rlim_t = 1024;
 
-/// Raise a low soft `RLIMIT_NOFILE` towards the hard limit, and refuse (before locking) if even
-/// the hard limit is too small to run a lock.
+/// Raise a low soft `RLIMIT_NOFILE` towards the hard limit. An error if even the hard limit is too
+/// small to run a full lock; the caller then locks without GL and PAM.
 pub fn ensure_fd_limit() -> anyhow::Result<()> {
     let mut lim = libc::rlimit {
         rlim_cur: 0,
@@ -264,7 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn tiny_fd_limits_are_refused() {
+    fn tiny_fd_limits_are_reported() {
         assert!(check_fd_limit(16).is_err());
         assert!(check_fd_limit(63).is_err());
         assert!(check_fd_limit(64).is_ok());

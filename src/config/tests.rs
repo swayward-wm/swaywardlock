@@ -90,6 +90,37 @@ fn general_and_auth() {
 }
 
 #[test]
+fn fingerprint_off_disables_it_and_other_arguments_are_rejected() {
+    let parse = |text: &str| Config::parse_mem(text).map(|c| c.auth.fingerprint);
+    assert_eq!(parse("auth { fingerprint \"off\"; }").unwrap(), None);
+    for text in ["auth { fingerprint; }", "auth { fingerprint { }; }"] {
+        assert_eq!(parse(text).unwrap(), Some(Fingerprint::default()), "{text}");
+    }
+    // A mistake must not turn fingerprint unlock on.
+    for text in [
+        "auth { fingerprint false; }",
+        "auth { fingerprint true; }",
+        "auth { fingerprint \"on\"; }",
+        "auth { fingerprint 1; }",
+        "auth { fingerprint \"off\" false; }",
+        "auth { fingerprint enabled=false; }",
+        "auth { fingerprint \"off\" enabled=true; }",
+    ] {
+        assert!(parse(text).is_err(), "accepted {text}");
+    }
+}
+
+#[test]
+fn an_empty_or_relative_xdg_config_home_is_ignored() {
+    let dir = |xdg: Option<&str>| user_config_dir(xdg.map(Into::into), Some("/home/u".into()));
+    assert_eq!(dir(Some("/xdg")), Some("/xdg".into()));
+    for xdg in [None, Some(""), Some("conf"), Some("./conf")] {
+        assert_eq!(dir(xdg), Some("/home/u/.config".into()), "{xdg:?}");
+    }
+    assert_eq!(user_config_dir(Some("conf".into()), None), None);
+}
+
+#[test]
 fn background_node() {
     let config = Config::parse_mem(
         r##"

@@ -7,7 +7,11 @@ cd "$(dirname "$0")/.."
 version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
 ./contrib/check-release-consistency "swaywardlock-v$version"
 
-! grep -q '^\[package.metadata\.\(generate-rpm\|deb\)\]' Cargo.toml
+# Not `! grep`: set -e ignores a negated command, so it could never fail.
+if grep -q '^\[package.metadata\.\(generate-rpm\|deb\)\]' Cargo.toml; then
+    echo "test-release-consistency: Cargo.toml has generate-rpm or deb metadata; packages come from the spec and contrib/build-deb" >&2
+    exit 1
+fi
 grep -q '^Requires:       /etc/pam.d/login$' swaywardlock.spec.rpkg
 grep -q '^Depends: .*login' contrib/build-deb
 

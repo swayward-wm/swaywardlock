@@ -118,6 +118,10 @@ fn poll(app: &mut App) {
             preview.options.files = files;
             app.images = Images::load_all(&config.widgets);
             app.state = LockState::new(&config.general);
+            if config.auth.pam_service.is_some() {
+                // As at startup (main.rs).
+                app.state.pam_prompt = crate::auth::DEFAULT_PROMPT.to_owned();
+            }
             app.reload.stop(&app.handle);
             let screens = app.reload.screens();
             match crate::reload::Reload::new(&config, &app.images, screens, &app.handle) {

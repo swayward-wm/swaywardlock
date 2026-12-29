@@ -5,6 +5,7 @@
 
 mod decode;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub use swayward_ui::config::*;
@@ -62,7 +63,7 @@ pub struct Auth {
     /// `pam { reuse-password; }`: a question asked again with the same text in one transaction
     /// is answered with the previous answer (stacks with two password modules).
     pub pam_reuse_password: bool,
-    /// fprintd fingerprint unlock; `None` (the default) disables it.
+    /// fprintd fingerprint unlock; `None` (the default, or `fingerprint "off"`) disables it.
     pub fingerprint: Option<Fingerprint>,
 }
 
@@ -102,12 +103,18 @@ pub fn resolve_path(explicit: Option<&Path>) -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("SWAYWARDLOCK_CONFIG") {
         return Some(PathBuf::from(path));
     }
-    let user = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|home| home.join(".config")))
+    let user = user_config_dir(std::env::var_os("XDG_CONFIG_HOME"), std::env::home_dir())
         .map(|dir| dir.join("swaywardlock/config.kdl"));
     let system = PathBuf::from("/etc/swaywardlock/config.kdl");
     user.into_iter().chain([system]).find(|path| path.exists())
+}
+
+/// `$XDG_CONFIG_HOME`, else `~/.config`. The XDG spec says to ignore an empty or relative value;
+/// following one would read a config from whatever directory the locker started in.
+fn user_config_dir(xdg: Option<OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
+    xdg.map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| home.map(|home| home.join(".config")))
 }
 
 impl Config {

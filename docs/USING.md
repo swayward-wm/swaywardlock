@@ -118,7 +118,7 @@ Both packages use real PAM; **neither enables `test-auth`**.
 ```sh
 nix build .                         # release package, ./result
 nix build .#swaywardlock-debug       # unstripped default-auth debug package
-nix flake check                     # default-auth tests and installation checks, both profiles
+nix flake check                     # builds the debug package with its install checks; no unit tests
 nix develop                         # Rust, pkg-config and native dependencies
 nix fmt                             # format the flake
 # From another directory (choose a trusted revision):
@@ -130,11 +130,12 @@ architecture builds. It installs the converters (with store-pinned Python sheban
 completions, man page, examples and linked documentation under
 `result/share/doc/swaywardlock/`. The full `docs/` directory includes screenshots and test-health
 reports. The distributed `pam/swaywardlock` is reference material, **not an installed PAM service**.
-No NixOS module is supplied; the overlay is `overlays.default`.
+The NixOS module is `nixosModules.default`; the overlay is `overlays.default`.
 
 On NixOS, follow your system's `nixpkgs` on the flake input (so swaywardlock links against the
-same `glibc` as the host's `/run/opengl-driver` EGL/Mesa drivers), add the package to your system
-configuration, and let NixOS generate the PAM stack:
+same `glibc` as the host's `/run/opengl-driver` EGL/Mesa drivers), import the module and enable
+it. `programs.swaywardlock.enable` installs the package (`programs.swaywardlock.package` picks
+another one) and declares `security.pam.services.swaywardlock`, so NixOS generates the PAM stack:
 
 ```nix
 # flake.nix
@@ -144,15 +145,15 @@ inputs.swaywardlock = {
 };
 
 # configuration.nix
-{ inputs, pkgs, ... }: {
-  environment.systemPackages = [ inputs.swaywardlock.packages.${pkgs.stdenv.hostPlatform.system}.default ];
-  security.pam.services.swaywardlock = {};
+{ inputs, ... }: {
+  imports = [ inputs.swaywardlock.nixosModules.default ];
+  programs.swaywardlock.enable = true;
 }
 ```
 
-Here `inputs.swaywardlock` is your flake input. Rebuild your NixOS configuration as usual.
-With the locked nixpkgs, the empty service uses the normal generated auth rules, including
-`pam_unix` with an absolute store module path, and NixOS provides the privileged
+Here `inputs` are your flake's inputs, passed to the modules with `specialArgs = { inherit inputs; };`.
+Rebuild your NixOS configuration as usual. With the locked nixpkgs, the service the module
+declares uses the normal generated auth rules, including `pam_unix` with an absolute store module path, and NixOS provides the privileged
 `/run/wrappers/bin/unix_chkpwd` helper. Review local PAM customisations and test authentication
 in a disposable nested session before relying on the locker. **Do not copy the distro
 `auth include login` file into the Nix store as a substitute for the live NixOS service.**
@@ -167,11 +168,11 @@ a setuid helper casually. Use a distro-native package if you cannot arrange and 
 compatible PAM stack. The host compositor must also have working EGL/OpenGL ES drivers;
 the software-rendered checks are not a hardware/driver certification.
 
-The package tests provide C tooling, `id`, stock PAM modules, fonts/fontconfig and Mesa
-software EGL. Test output includes conditional skips; a skipped installed-service or real-user
-auth check is not privileged coverage. `nix flake check` is a packaging gate, not a replacement
-for the [full repository gate](#gates) or a real desktop authentication test. In `nix develop`,
-append flags with `RUSTFLAGS="$RUSTFLAGS -C your-flags"`: replacing `RUSTFLAGS` removes the forced
+The packages set `doCheck = false`, so neither `nix build` nor `nix flake check` runs the Rust
+tests. Their install phase validates every example and the documentation's KDL with the built
+binary and searches it for test hooks; `nix flake check` does that for the debug package only.
+It is a packaging gate, not a replacement for the [full repository gate](#gates) or a real
+desktop authentication test. In `nix develop`, append flags with `RUSTFLAGS="$RUSTFLAGS -C your-flags"`: replacing `RUSTFLAGS` removes the forced
 EGL/Wayland links needed for `dlopen()` discovery.
 
 ### User-local source install

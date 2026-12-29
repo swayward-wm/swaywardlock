@@ -28,7 +28,7 @@ The password lives in a fixed-size buffer that attempts `mlock` and is zeroed wh
 
 Under `ext-session-lock-v1` the compositor keeps the session locked even if the locker crashes. swaywardlock requests unlock only after successful authentication, an explicitly enabled grace period, or SIGUSR1. We test that failures do not request unlock.
 
-- **PAM done carefully.** One transaction starts per initial submit, as in swaylock. Password-then-one-time-code stacks work; `reuse-password` can reuse the previous answer once for an immediately repeated identical prompt. The service file is looked up as libpam looks it up, and swaywardlock refuses to lock if it is missing or unreadable.
+- **PAM done carefully.** One transaction starts per initial submit, as in swaylock. Password-then-one-time-code stacks work; `reuse-password` can reuse the previous answer once for an immediately repeated identical prompt. The service file is looked up as libpam looks it up, and if it is missing or unreadable swaywardlock still locks but refuses every password.
 - **Real PAM in the test gate.** Tests drive the real libpam with throwaway services (stock modules, faillock, OTP stacks, fingerprint stand-ins). CI runs both the fast and slow gates. [The gates](docs/USING.md#gates) list every check.
 - **Hostile conditions.** DPMS off, unplugged outputs, protocol errors, exhausted process limits, huge images and absurd configs are covered by fault-injection and regression tests.
 - **Tests that bite.** Unit tests plus shell and pytest suites against headless sway, locally and in CI. Mutation testing found coverage gaps; those are closed. Reviews covered PAM bypass attempts, protocol traces, fuzzing and concurrency.

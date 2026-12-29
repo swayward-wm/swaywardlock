@@ -108,7 +108,8 @@ blur, shadow and animation syntax as swayward.
 
 Passwords are checked through PAM with the service swaywardlock. The package
 installs /etc/pam.d/swaywardlock (auth only, as swaylock and hyprlock) as a
-configuration file; swaywardlock refuses to lock without it.
+configuration file; without it, swaywardlock still locks but refuses every
+password.
 
 %prep
 {{{ git_dir_setup_macro }}}
@@ -134,7 +135,7 @@ target/rpm/swaywardlock completions zsh > ./_swaywardlock
 %install
 %cargo_install
 
-# swaywardlock refuses to lock without this file; it is a config file
+# Without this file swaywardlock still locks but refuses every password; it is a config file
 # (%%config(noreplace) in %%files).
 install -Dm644 -t %{buildroot}%{_sysconfdir}/pam.d ./pam/swaywardlock
 
@@ -150,6 +151,7 @@ install -Dm644 -t %{buildroot}%{fish_completions_dir} ./swaywardlock.fish
 install -Dm644 -t %{buildroot}%{zsh_completions_dir} ./_swaywardlock
 
 install -Dm644 docs/USING.md %{buildroot}%{_docdir}/%{name}/docs/USING.md
+install -Dm644 docs/INSTALL.md %{buildroot}%{_docdir}/%{name}/docs/INSTALL.md
 install -Dm644 docs/screenshots/README.md %{buildroot}%{_docdir}/%{name}/docs/screenshots/README.md
 install -Dm644 -t %{buildroot}%{_docdir}/%{name}/docs/screenshots docs/screenshots/*.png
 # Keep repository links as well as the man page's existing specs path.

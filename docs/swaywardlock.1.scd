@@ -157,8 +157,8 @@ Top-level nodes:
 	of the preceding answer for an immediately repeated prompt with identical text. Reuse
 	consumes the cached answer; a third identical prompt needs a fresh answer), and
 	*fingerprint { }*, with *ready-message*,
-	*present-message* and *retry-delay-ms*. Without a *fingerprint* node there is no
-	fingerprint authentication.
+	*present-message* and *retry-delay-ms*. Without a *fingerprint* node, or
+	with *fingerprint "off"*, there is no fingerprint authentication.
 
 *animations*
 	*off*, or any of *fade-in*, *fade-out*, *input-field-fade*, *input-field-width*,
@@ -176,13 +176,14 @@ positive Y is up), *halign*, *valign*, *z-index* and, on *image*, *shape* and *i
 
 *background*
 	*color*, *screenshot* or *path* _"FILE"_, *fit* (_cover_, _contain_, _fill_, _tile_ or
-	_center_), *blur { passes N; offset PX; noise N; saturation N; }*, *contrast*, *brightness*.
-	The last matching one wins per output.
+	_center_), *blur { passes N; offset PX; noise N; saturation N; }*, *contrast*, *brightness*,
+	*vibrancy*, *vibrancy-darkness*, *reload-ms* _MS_, *reload-cmd* _"COMMAND"_ and
+	*crossfade-ms* _MS_ (fade to a reloaded picture). The last matching one wins per output.
 
 *label*
 	*text* (with substitutions such as _$TIME_, _$USER_, _$FAIL_, _$ATTEMPTS_ and
-	_cmd[update:MS] COMMAND_), *font*, *color*, *align*, and hyprlock's text shadow
-	*text-shadow { passes N; size PX; color "C"; boost N; offset x=PX y=PX; }* (passes 0 to 4,
+	_cmd[update:MS] COMMAND_), *font*, *color*, *align*, *markup*, *rotate* _DEGREES_, and
+	hyprlock's text shadow *text-shadow { passes N; size PX; color "C"; boost N; offset x=PX y=PX; }* (passes 0 to 4,
 	required, 0 is off; size 0 to 20). In a *cmd[]* line, _$TIME_, _$TIME12_ and _$ATTEMPTS_
 	are substituted into the shell text. The values that can carry foreign text (_$USER_, _$DESC_,
 	_$FAIL_, _$PAMPROMPT_, _$PAMFAIL_, _$LAYOUT_, _$FPRINTPROMPT_, _$FPRINTFAIL_) are environment
@@ -193,10 +194,11 @@ positive Y is up), *halign*, *valign*, *z-index* and, on *image*, *shape* and *i
 	_$(( ))_ is evaluated as arithmetic and can run code: quote it or compare it as a string.
 
 *image*
-	*path*, *size*, *corner-radius*, *border { width N; color "C"; }*.
+	*path*, *size*, *corner-radius*, *border { width N; color "C"; }*, *rotate* _DEGREES_,
+	*reload-ms* _MS_, *reload-cmd* _"COMMAND"_.
 
 *shape*
-	*size*, *color*, *corner-radius*, *border*, *xray*.
+	*size*, *color*, *corner-radius*, *border*, *xray*, *rotate* _DEGREES_.
 
 *input-field*
 	hyprlock's password field: *size*, *corner-radius*, *inner-color*, *outline*, *font*,
@@ -258,7 +260,8 @@ _specs/2026-10-19-swaywardlock.md_ under /usr/share/doc/swaywardlock (see *SEE A
 # FILES
 
 _$XDG_CONFIG_HOME/swaywardlock/config.kdl_
-	The user config. _~/.config/swaywardlock/config.kdl_ when XDG_CONFIG_HOME is unset.
+	The user config. _~/.config/swaywardlock/config.kdl_ when XDG_CONFIG_HOME is unset, empty
+	or not an absolute path.
 
 _/etc/swaywardlock/config.kdl_
 	The system config, used when the user config does not exist. With neither, a built-in
@@ -267,7 +270,7 @@ _/etc/swaywardlock/config.kdl_
 _/etc/pam.d/swaywardlock_
 	The PAM service file, _auth include login_. The release packages (.deb, .rpm, Arch) install
 	it and mark it as a config file, so a local edit survives an upgrade. Without it
-	swaywardlock refuses to lock.
+	swaywardlock still locks but refuses every password.
 
 # ENVIRONMENT
 

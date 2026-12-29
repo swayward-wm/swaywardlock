@@ -95,6 +95,12 @@ class Installed(unittest.TestCase):
         self.man.with_suffix(".1.gz").write_bytes(gzip.compress(self.roff))
         self.verify()
 
+    def test_missing_install_guide(self):
+        guide = self.stage / "usr/share/doc/swaywardlock/docs/INSTALL.md"
+        moved = guide.rename(guide.with_suffix(".moved"))
+        self.addCleanup(moved.rename, guide)
+        self.verify("docs/INSTALL.md is not shipped as is")
+
     def test_missing_zsh(self):
         self.site.unlink()
         self.verify("no nonempty zsh completion")

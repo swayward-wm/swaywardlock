@@ -328,6 +328,21 @@ def test_preview_refresh(lock_env):
     assert locker.wait_exit() == 0, "preview refresh: window close did not exit"
 
 
+def test_preview_reload_keeps_the_password_prompt(lock_env):
+    env = lock_env
+    first, second = env.path("prompt-first"), env.path("prompt-second")
+    config = 'label {{ text "cmd[] echo \\"$PAMPROMPT\\" >{}"; }}'
+    locker = env.locker(config.format(first), args=["--preview"], log="preview-prompt.log")
+    for path in (first, second):
+        assert poll(lambda: path.exists() and path.read_text(), timeout=5), (
+            f"preview prompt: {path.name} not written\n{locker.log_text()}"
+        )
+        assert path.read_text().strip() == "Password:", f"preview prompt: {path.name}"
+        env.path("lock.kdl").write_text(config.format(second))
+    env.swaymsg("[app_id=swaywardlock-preview] kill")
+    assert locker.wait_exit() == 0, "preview prompt: window close did not exit"
+
+
 def test_clock_resume(lock_env):
     env = lock_env
     shim = env.path("clock-jump.so")

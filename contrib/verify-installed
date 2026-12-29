@@ -43,6 +43,7 @@ done
 # The moved reference and its linked design documents must ship byte for byte.
 cmp README.md "$doc/README.md" || fail "README.md is not shipped as is"
 cmp docs/USING.md "$doc/docs/USING.md" || fail "docs/USING.md is not shipped as is"
+cmp docs/INSTALL.md "$doc/docs/INSTALL.md" || fail "docs/INSTALL.md is not shipped as is"
 cmp docs/screenshots/README.md "$doc/docs/screenshots/README.md" \
     || fail "screenshot documentation is missing or changed"
 for shot in docs/screenshots/*.png; do
@@ -52,7 +53,8 @@ for spec in docs/specs/*.md; do
     cmp "$spec" "$doc/$spec" || fail "$spec link is missing or changed"
 done
 
-# The PAM file: byte for byte the one in the tree. swaywardlock refuses to lock without it.
+# The PAM file: byte for byte the one in the tree. Without it,
+# swaywardlock still locks but refuses every password.
 cmp /etc/pam.d/swaywardlock pam/swaywardlock \
     || fail "/etc/pam.d/swaywardlock differs from pam/swaywardlock"
 

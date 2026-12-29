@@ -15,7 +15,8 @@ back to back.
 A status with a `+sleep` suffix (`verify-no-match+sleep`) is followed 0.1 s later by logind's
 PrepareForSleep(true) and 2 s later by PrepareForSleep(false), logged as SLEEP and WAKE.
 `+race` sends the next status 0.3 s after, asleep (sleep at 0.1 s, wake at 0.6 s).
-`+quicksleep` wakes after 0.4 s instead, inside a 1 s retry delay.
+`+quicksleep` wakes after 0.4 s instead, inside a 1 s retry delay; `+wakefail` does too, and every
+VerifyStart from then on fails (logged as REFUSED).
 
 Like fprintd (device.c can_start_action), a VerifyStart while a verify session is open, that is
 until VerifyStop, fails with net.reactivated.Fprint.Error.AlreadyInUse (logged as REFUSED), and
@@ -95,6 +96,7 @@ class Device(dbus.service.Object):
         self.logind = logind
         self.verifying = False
         self.claimed = False
+        self.broken = False
         self.bus = bus
         if self.statuses and self.statuses[0] == "preparing":
             # logind is already preparing for sleep when the locker starts; wake after 1 s.
@@ -130,6 +132,9 @@ class Device(dbus.service.Object):
             raise dbus.exceptions.DBusException(
                 "Device was not claimed before use", name="net.reactivated.Fprint.Error.ClaimDevice"
             )
+        if self.broken:
+            self.log("VerifyStart REFUSED Internal")
+            raise dbus.exceptions.DBusException("broken", name="net.reactivated.Fprint.Error.Internal")
         if self.verifying:
             self.log("VerifyStart REFUSED AlreadyInUse")
             raise dbus.exceptions.DBusException(
@@ -235,7 +240,8 @@ class Device(dbus.service.Object):
         if then == "vanishasleep":
             GLib.timeout_add(100, self.sleep, True)
             GLib.timeout_add(200, self.burst, ["verify-match", "EXIT"])
-        if then in ("sleep", "quicksleep"):
+        if then in ("sleep", "quicksleep", "wakefail"):
+            self.broken = then == "wakefail"
             GLib.timeout_add(100, self.sleep, True)
             GLib.timeout_add(2000 if then == "sleep" else 400, self.sleep, False)
         self.log("status " + status)

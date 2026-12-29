@@ -218,8 +218,16 @@ class Translator:
             head, sep, tail = value.partition(":")
             if sep and "/" not in head:
                 output, path = head, tail
-            # swaylock runs wordexp on the path. swaywardlock expands only a leading '~', so
-            # expand variables here, and warn about anything still left for a shell.
+            # swaylock runs wordexp on the path and joins the words with spaces: remove quotes and
+            # backslashes the same way (only if there are any, as splitting would squeeze double
+            # spaces, which swaylock keeps). Unbalanced quotes: the path stays as it is.
+            if any(c in path for c in "'\"\\"):
+                try:
+                    path = " ".join(shlex.split(path))
+                except ValueError:
+                    pass
+            # swaywardlock expands only a leading '~', so expand variables here, and warn about
+            # anything still left for a shell.
             path = os.path.expandvars(path)
             if Path(path).suffix.lower() not in IMAGE_EXTENSIONS:
                 self.warnings.append(

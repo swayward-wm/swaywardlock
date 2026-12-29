@@ -685,6 +685,21 @@ def test_fingerprint(desktop):
         restarts = [int(t) for t in re.findall(r"(\d+) VerifyStart\b", log()) if int(t) > nomatch]
         assert restarts and restarts[0] - nomatch >= 1100, f"fingerprint: retry-delay-ms honoured\n{log()}"
 
+    # Once nobody reads a finger the prompt clears, and $FPRINTFAIL says why.
+    ended_config = OFF + 'auth { fingerprint { ready-message "ready-msg"; retry-delay-ms 1000; }; }\n' + (
+        f'label {{ text "cmd[update:100] echo \\"<$FPRINTPROMPT><$FPRINTFAIL>\\" >> {env.path("ended")}"; }}\n'
+    )
+    for name, status, why in (
+        ("stop", "verify-disconnected", "Fingerprint device disconnected"),
+        ("wakefail", "verify-no-match+wakefail", "Fingerprint unavailable"),
+    ):
+        env.path("ended").unlink(missing_ok=True)
+        with _fake(env, child_env, name, status) as log:
+            locker = _locker(env, f"fingerprint {name}", ended_config, env=child_env)
+            assert poll(lambda: f"<><{why}>" in _read(env.path("ended"))), f"fingerprint: {name} clears the prompt\n{_read(env.path('ended'))}{log()}"
+            assert "<ready-msg><>" in _read(env.path("ended")), f"fingerprint: {name}: the prompt was shown first"
+            _unlock(locker)
+
     with _fake(env, child_env, "forgery") as log:
         locker = _locker(env, "fingerprint forgery", config, env=child_env)
         assert poll(lambda: "VerifyStart" in log()), f"fingerprint: forgery scan not started\n{log()}"

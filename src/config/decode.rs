@@ -180,6 +180,24 @@ fn decode_auth<S: knuffel::traits::ErrorSpan>(
                 config.auth.pam_reuse_password = reuse_password;
             }
             "fingerprint" => {
+                let mut off = false;
+                for arg in &child.arguments {
+                    match &*arg.literal {
+                        knuffel::ast::Literal::String(s) if &**s == "off" => off = true,
+                        _ => ctx.emit_error(DecodeError::unexpected(
+                            &arg.literal,
+                            "argument",
+                            "only \"off\" is accepted here; `fingerprint \"off\"` disables it",
+                        )),
+                    }
+                }
+                for name in child.properties.keys() {
+                    ctx.emit_error(DecodeError::unexpected(
+                        name,
+                        "property",
+                        format!("unexpected property `{}`", name.escape_default()),
+                    ));
+                }
                 let mut fp = super::Fingerprint::default();
                 for c in child.children() {
                     match &**c.node_name {
@@ -199,7 +217,7 @@ fn decode_auth<S: knuffel::traits::ErrorSpan>(
                         )),
                     }
                 }
-                config.borrow_mut().auth.fingerprint = Some(fp);
+                config.borrow_mut().auth.fingerprint = (!off).then_some(fp);
             }
             other => ctx.emit_error(DecodeError::unexpected(
                 child,

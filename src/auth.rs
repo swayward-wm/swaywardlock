@@ -188,9 +188,10 @@ impl Conversation<'_> {
 /// Where Linux-PAM looks for service files.
 const PAM_DIRS: [&str; 2] = ["/etc/pam.d", "/usr/lib/pam.d"];
 
-/// Refuse to lock when libpam would not read the service's file. Linux-PAM would fall back to
+/// An error when libpam would not read the service's file; the caller then locks without PAM, so
+/// the session is locked but every password is refused. Linux-PAM would fall back to
 /// `/etc/pam.d/other`, which denies on Fedora and Arch, so every password, the right one too,
-/// would be refused and only SIGUSR1 could end the lock.
+/// would be refused anyway; checking first lets the log say why.
 pub fn check_service_installed(service: &str) -> Result<(), String> {
     #[cfg(not(feature = "test-auth"))]
     let dirs: Vec<PathBuf> = PAM_DIRS.iter().map(PathBuf::from).collect();
@@ -495,7 +496,7 @@ mod service_tests {
     use super::*;
 
     #[test]
-    fn a_missing_service_file_is_refused_before_locking() {
+    fn a_missing_service_file_is_reported() {
         let etc = tempfile::tempdir().unwrap();
         let lib = tempfile::tempdir().unwrap();
         let dirs = [etc.path().to_owned(), lib.path().to_owned()];
@@ -540,7 +541,7 @@ mod service_tests {
     /// A file libpam cannot open (installed mode 600 root) falls back to `other` like a missing
     /// one. libpam goes on to the next directory, so a readable copy there still works.
     #[test]
-    fn an_unreadable_service_file_is_refused_before_locking() {
+    fn an_unreadable_service_file_is_reported() {
         use std::os::unix::fs::PermissionsExt as _;
         let etc = tempfile::tempdir().unwrap();
         let lib = tempfile::tempdir().unwrap();

@@ -201,7 +201,7 @@ general {
 auth {
     pam service="swaywardlock"  // pam { off; } disables it (pam "off" also works)
     // pam { reuse-password; }  // answer a repeated identical question with the last answer
-    fingerprint {               // absent = disabled
+    fingerprint {               // absent, or fingerprint "off", = disabled
         ready-message "Scan fingerprint to unlock"
         present-message "Scanning fingerprint"
         retry-delay-ms 250
