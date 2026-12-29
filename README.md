@@ -42,6 +42,12 @@ Under `ext-session-lock-v1` the compositor keeps the session locked even if the 
 - **Noctalia, DankMaterialShell or a Quickshell setup** — if you run that shell and want its integrated lock screen.
 - **swaywardlock** — hyprlock's looks with swaylock's process contract, configured in KDL, on any compositor with `ext-session-lock-v1` and working EGL/OpenGL ES.
 
+## Install
+
+Prebuilt `x86_64` packages are published for **Ubuntu 24.04+** (APT), **Arch Linux** (Pacman), **Fedora 44/45** (Copr), **Nix / NixOS**, and as `.deb`/`.rpm`/`.pkg.tar.zst`/tarball assets on the [Releases page](https://github.com/swayward-wm/swaywardlock/releases).
+
+See **[docs/INSTALL.md](docs/INSTALL.md)** for repository setup, NixOS module options, and building from source, and [docs/USING.md](docs/USING.md) for PAM and fingerprint setup.
+
 ## Quickstart
 
 Without a config file you get the classic swaylock look. To customize, convert your existing config or start from an example:
