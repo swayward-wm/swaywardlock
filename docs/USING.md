@@ -89,8 +89,9 @@ sudo pacman -U swaywardlock-VERSION-arch-x86_64.pkg.tar.zst       # Arch
 sudo apt install ./swaywardlock_VERSION_amd64.deb                 # Ubuntu 24.04
 ```
 
-There is no COPR repository, PPA or AUR package. They wait until the release packages have
-survived real installations. Or build from source (below), or make a package yourself: `../contrib/PKGBUILD`
+Live package repositories are also available for Debian/Ubuntu (APT), Arch Linux (Pacman),
+and Fedora (Copr) — see [INSTALL.md](./INSTALL.md) for setup commands. You can also build
+from source (below), or make a package yourself: `../contrib/PKGBUILD`
 (`cd contrib && SWAYWARDLOCK_LOCAL=1 makepkg -si` builds the checkout it is in; without the
 variable it downloads the tag tarball), `swaywardlock.spec.rpkg` (`rpkg local`; needs `rpkg`,
 `rpm-build`, `cargo-rpm-macros` >= 26 and a git checkout, and packs the committed state of the
