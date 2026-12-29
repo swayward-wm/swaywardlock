@@ -112,7 +112,7 @@ no design document; see its `RUNTIME.txt`.)
 
 The community-maintained `flake.nix` follows swayward's release/default, debug, checks,
 dev shell, formatter and overlay structure. `flake.lock` pins the same nixpkgs revision
-as swayward. Package versions come from Cargo (`26.10.0-beta.2`), not the checkout revision.
+as swayward. Package versions come from Cargo (`26.12.0`), not the checkout revision.
 Both packages use real PAM; **neither enables `test-auth`**.
 
 ```sh

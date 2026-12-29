@@ -409,6 +409,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           draft: true
+          # A stable version stays eligible for GitHub's "Latest" when a human publishes the draft.
+          prerelease: ${{ contains(github.event.inputs.version, '-alpha') || contains(github.event.inputs.version, '-beta') || contains(github.event.inputs.version, '-rc') }}
           generate_release_notes: true
           tag_name: swaywardlock-v${{ github.event.inputs.version }}
           files: release-files/*
@@ -416,7 +418,7 @@ jobs:
 
   publish-apt:
     needs: draft-release
-    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || github.event.inputs.publish_prerelease == true }}
+    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || inputs.publish_prerelease }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -470,7 +472,7 @@ jobs:
 
   publish-arch:
     needs: draft-release
-    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || github.event.inputs.publish_prerelease == true }}
+    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || inputs.publish_prerelease }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -524,7 +526,7 @@ jobs:
 
   publish-copr:
     needs: draft-release
-    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || github.event.inputs.publish_prerelease == true }}
+    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || inputs.publish_prerelease }}
     runs-on: ubuntu-24.04
     container: fedora:44
     timeout-minutes: 15
@@ -570,7 +572,7 @@ jobs:
 
   publish-aur:
     needs: draft-release
-    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || github.event.inputs.publish_prerelease == true }}
+    if: ${{ (!contains(github.event.inputs.version, '-alpha') && !contains(github.event.inputs.version, '-beta') && !contains(github.event.inputs.version, '-rc')) || inputs.publish_prerelease }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

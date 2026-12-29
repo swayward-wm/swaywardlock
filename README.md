@@ -10,7 +10,7 @@ A modern lock screen that keeps swaylock's contract. It runs on any compositor w
 
 It draws blurred screenshots with vibrancy, labels and clocks, an input field, images, shapes, gradients, shadows, rotation, animations, a ring that glows and sweeps, and fingerprint unlock. The widgets follow hyprlock's model. Converters `swaywardlock-swaylock-to-kdl` and `swaywardlock-hyprlock-to-kdl` turn your current config into swaywardlock's and name every option they cannot carry over.
 
-**Status: beta.** Daily-driven on the maintainer's swayward desktop with PAM. Widgets and swaylock-style process conventions are also tested against headless sway on every CI run.
+**Status: stable.** Daily-driven on the maintainer's swayward desktop with PAM. Widgets and swaylock-style process conventions are also tested against headless sway on every CI run.
 
 ## Why it exists
 
