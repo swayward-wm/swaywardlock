@@ -29,16 +29,16 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "swaywardlock";
-  version = "26.12.0";
+  version = "26.12.1";
 
   src = fetchFromGitHub {
     owner = "swayward-wm";
     repo = "swaywardlock";
     tag = "swaywardlock-v${finalAttrs.version}";
-    hash = "sha256-JXYpodyGVN46wgAR8hjwM30QcTwy5et847KwIL1ZqyA=";
+    hash = "sha256-RESudyEgBuSlkp7D1hUv5V7kFo0/A7ncSedEeI2nnUs=";
   };
 
-  cargoHash = "sha256-n13Ios6b/NFRItmooVkqpxE4Md3lL+EGL4DrYgQU/qg=";
+  cargoHash = "sha256-Jnbd2Q7KULgchsRf12RGs6v8RLOAKt+vbvaHc5x0EIg=";
 
   __structuredAttrs = true;
   strictDeps = true;
