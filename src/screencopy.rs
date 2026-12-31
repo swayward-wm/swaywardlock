@@ -39,7 +39,7 @@ use wayland_client::protocol::wl_output::{Transform, WlOutput};
 use wayland_client::protocol::{wl_buffer, wl_shm};
 use wayland_client::{Connection, Proxy, QueueHandle, WEnum};
 
-use crate::App;
+use crate::{ignore_events, App};
 
 /// A captured frame as premultiplied ARGB8888 rows (cairo's layout), top row first, upright.
 pub struct Shot {
@@ -732,23 +732,8 @@ fn to_bgra(format: wl_shm::Format, p: [u8; 4]) -> [u8; 4] {
 /// here.
 pub struct Ignore;
 
-macro_rules! ignore_events {
-    ($($proxy:ty),*) => {$(
-        impl smithay_client_toolkit::dispatch2::Dispatch2<$proxy, App> for Ignore {
-            fn event(
-                &self,
-                _: &mut App,
-                _: &$proxy,
-                _: <$proxy as wayland_client::Proxy>::Event,
-                _: &Connection,
-                _: &QueueHandle<App>,
-            ) {
-            }
-        }
-    )*};
-}
-
 ignore_events!(
+    Ignore =>
     ZwlrScreencopyManagerV1,
     wl_buffer::WlBuffer,
     ExtImageCopyCaptureManagerV1,

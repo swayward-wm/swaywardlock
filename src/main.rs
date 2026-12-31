@@ -141,6 +141,25 @@ enum Command {
 #[cfg(feature = "test-auth")]
 mod lifecycle_probe;
 
+/// Empty `Dispatch2` impls, for the user data of objects whose events carry nothing we use:
+/// `ignore_events!(Ignore => WpViewport, ...)`.
+macro_rules! ignore_events {
+    ($data:ty => $($proxy:ty),* $(,)?) => {$(
+        impl ::smithay_client_toolkit::dispatch2::Dispatch2<$proxy, $crate::App> for $data {
+            fn event(
+                &self,
+                _: &mut $crate::App,
+                _: &$proxy,
+                _: <$proxy as ::wayland_client::Proxy>::Event,
+                _: &::wayland_client::Connection,
+                _: &::wayland_client::QueueHandle<$crate::App>,
+            ) {
+            }
+        }
+    )*};
+}
+pub(crate) use ignore_events;
+
 struct App {
     conn: Connection,
     handle: LoopHandle<'static, App>,

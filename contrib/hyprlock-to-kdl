@@ -889,8 +889,9 @@ class Converter:
         s.lines.append(f"rotate {fmt(v % 360)}")
 
     def tr_background(self, s: Scope) -> None:
-        path = self.path_value(s, "path") if s.vals.get("path", ("",))[0] != "screenshot" else None
-        if s.vals.get("path", ("",))[0] == "screenshot":
+        screenshot = s.vals.get("path", ("",))[0] == "screenshot"
+        path = None if screenshot else self.path_value(s, "path")
+        if screenshot:
             s.used.add("path")
             s.lines.append("screenshot")
         elif path:
@@ -928,7 +929,6 @@ class Converter:
                            ("vibrancy", vibrancy), ("vibrancy_darkness", darkness)):
                 if v is not None:
                     self.warn(self.loc(s, key), key, "ignored: hyprlock applies it only with blur_passes > 0")
-        screenshot = s.vals.get("path", ("",))[0] == "screenshot"
         if screenshot:
             for key in ("reload_cmd", "reload_time", "crossfade_time"):
                 if key in s.vals:

@@ -160,14 +160,9 @@ pub fn substitute_shell(text: &str, v: &Vars<'_>) -> String {
         .replace("$TIME12", &time12)
         .replace("$TIME", &time24);
     let out = replace_attempts(&out, v.attempts);
-    replace_with_arg(&out, "$LAYOUT", |arg| match arg {
-        None => "$LAYOUT".to_owned(),
-        Some(list) => match list.split(',').nth(v.layout_index as usize) {
-            Some("") | None => "$LAYOUT".to_owned(),
-            Some("!") => String::new(),
-            Some(text) => text.to_owned(),
-        },
-    })
+    // The same `$LAYOUT[...]` rules as the labels, with `$LAYOUT` itself as the fallback name:
+    // the shell expands that one from the environment.
+    replace_layout(&out, v.layout_index, "$LAYOUT")
 }
 
 /// The environment of a `cmd[]` child: the foreign values, under the names the labels use.

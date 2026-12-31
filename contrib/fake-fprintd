@@ -225,9 +225,6 @@ class Device(dbus.service.Object):
             # Asleep at 0.1 s; at 0.3 s the wake then a match back to back (legit: match after wake).
             GLib.timeout_add(100, self.sleep, True)
             GLib.timeout_add(300, self.burst, ["WAKE", "verify-match"])
-        if then == "matchsleep":
-            # Scanning: a match and a sleep back to back (match first: may unlock).
-            pass
         if then == "double":
             GLib.timeout_add(100, self.sleep, True)
             GLib.timeout_add(150, self.sleep, True)
@@ -256,7 +253,7 @@ class Device(dbus.service.Object):
 
     def forger(self):
         if not hasattr(self, "fbus"):
-            self.fbus = dbus.bus.BusConnection(__import__("os").environ["DBUS_SYSTEM_BUS_ADDRESS"])
+            self.fbus = dbus.bus.BusConnection(os.environ["DBUS_SYSTEM_BUS_ADDRESS"])
         return self.fbus
 
     def forge(self):
@@ -295,7 +292,7 @@ class Device(dbus.service.Object):
             elif it == "EXIT":
                 self.log("EXIT")
                 self.bus.flush()
-                import os; os._exit(0)
+                os._exit(0)
             else:
                 self.log("status " + it)
                 self.VerifyStatus(it, True)
@@ -312,14 +309,13 @@ class Device(dbus.service.Object):
 
 def main():
     DBusGMainLoop(set_as_default=True)
-    bus = dbus.bus.BusConnection(__import__("os").environ["DBUS_SYSTEM_BUS_ADDRESS"])
+    bus = dbus.bus.BusConnection(os.environ["DBUS_SYSTEM_BUS_ADDRESS"])
     name = dbus.service.BusName("net.reactivated.Fprint", bus)
     logind = dbus.service.BusName("org.freedesktop.login1", bus)
     Manager(bus, "/net/reactivated/Fprint/Manager")
     Device(bus, sys.argv[1:], Logind(bus, "/org/freedesktop/login1"))
     print("ready", flush=True)
     GLib.MainLoop().run()
-    del name, logind
 
 
 if __name__ == "__main__":

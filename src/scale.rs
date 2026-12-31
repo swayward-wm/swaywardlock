@@ -16,7 +16,7 @@ use wayland_client::globals::GlobalList;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Proxy as _, QueueHandle};
 
-use crate::App;
+use crate::{ignore_events, App};
 
 pub struct Managers {
     fractional: WpFractionalScaleManagerV1,
@@ -70,22 +70,7 @@ impl Managers {
     }
 }
 
-macro_rules! ignore {
-    ($($t:ty),*) => {$(
-        impl smithay_client_toolkit::dispatch2::Dispatch2<$t, App> for Ignore {
-            fn event(
-                &self,
-                _: &mut App,
-                _: &$t,
-                _: <$t as wayland_client::Proxy>::Event,
-                _: &Connection,
-                _: &QueueHandle<App>,
-            ) {
-            }
-        }
-    )*};
-}
-ignore!(WpFractionalScaleManagerV1, WpViewporter, WpViewport);
+ignore_events!(Ignore => WpFractionalScaleManagerV1, WpViewporter, WpViewport);
 
 impl smithay_client_toolkit::dispatch2::Dispatch2<WpFractionalScaleV1, App> for ScaleData {
     fn event(

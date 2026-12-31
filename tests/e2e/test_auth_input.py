@@ -633,15 +633,28 @@ def _read(path):
     return path.read_text() if path.exists() else ""
 
 
-def test_fingerprint(desktop):
-    env = desktop
+def _private_bus(env, *, verbose=False, **extra):
+    """A private D-Bus daemon for the fingerprint tests, as the locker's system bus.
+
+    Returns the child environment that points at it (plus any `extra` variables) and the
+    daemon, for tests that stop it themselves.
+    """
     busdir = env.path("bus")
     busdir.mkdir()
     address = f"unix:path={busdir / 'sock'}"
     buslog = _log("dbus")
-    bus = env.spawn(["dbus-daemon", "--session", "--nofork", f"--address={address}", "--print-address"], log=buslog)
-    assert poll(lambda: (busdir / "sock").is_socket()), f"fingerprint: bus not ready\n{env.log_text(buslog)}"
-    child_env = {"DBUS_SYSTEM_BUS_ADDRESS": address}
+    cmd = ["dbus-daemon", "--session", "--nofork", f"--address={address}"]
+    if verbose:
+        cmd.append("--print-address")
+    bus = env.spawn(cmd, log=buslog)
+    msg = f"fingerprint: bus not ready\n{env.log_text(buslog)}" if verbose else "fingerprint: bus not ready"
+    assert poll(lambda: (busdir / "sock").is_socket()), msg
+    return {"DBUS_SYSTEM_BUS_ADDRESS": address, **extra}, bus
+
+
+def test_fingerprint(desktop):
+    env = desktop
+    child_env, bus = _private_bus(env, verbose=True)
     config = 'background { color "#000000"; }\n' + OFF + (
         'auth { fingerprint { retry-delay-ms 100; }; }\n'
         'label { text "$FPRINTPROMPT"; font "Sans 12"; color "#ffffff"; }\n'
@@ -785,12 +798,7 @@ def test_fingerprint(desktop):
 
 def _burst_race(env, i, name, *statuses):
     """One run of a no-gap burst scenario: the lock must stay after the burst."""
-    busdir = env.path("bus")
-    busdir.mkdir()
-    address = f"unix:path={busdir / 'sock'}"
-    env.spawn(["dbus-daemon", "--session", "--nofork", f"--address={address}"], log=_log("dbus"))
-    assert poll(lambda: (busdir / "sock").is_socket()), "fingerprint: bus not ready"
-    child_env = {"DBUS_SYSTEM_BUS_ADDRESS": address}
+    child_env, _bus = _private_bus(env)
     config = OFF + 'auth { fingerprint { retry-delay-ms 1000; }; }\n'
     with _fake(env, child_env, name, *statuses) as log:
         locker = _locker(env, f"fingerprint {name} {i}", config, env=child_env)
@@ -834,12 +842,7 @@ def test_fingerprint_forged_wake_stays_locked(desktop, i):
 def test_fingerprint_signal_flood_does_not_stall(desktop, i):
     """Hundreds of signals addressed to the locker while it is in VerifyStop must not stall the
     bus reader: after the wake, a real match still unlocks."""
-    busdir = desktop.path("bus")
-    busdir.mkdir()
-    address = f"unix:path={busdir / 'sock'}"
-    desktop.spawn(["dbus-daemon", "--session", "--nofork", f"--address={address}"], log=_log("dbus"))
-    assert poll(lambda: (busdir / "sock").is_socket()), "fingerprint: bus not ready"
-    child_env = {"DBUS_SYSTEM_BUS_ADDRESS": address}
+    child_env, _bus = _private_bus(desktop)
     config = OFF + 'auth { fingerprint { retry-delay-ms 1000; }; }\n'
     with _fake(desktop, child_env, "flood", "flood", "verify-match") as log:
         locker = _locker(desktop, f"fingerprint flood {i}", config, env=child_env)
@@ -851,12 +854,7 @@ def test_fingerprint_signal_flood_does_not_stall(desktop, i):
 def test_fingerprint_flood_inside_method_call(desktop, method, i):
     """300 unicast signals sent to the locker from inside fprintd's handler for one method call
     (before it replies) must not stall the locker: a no-match, then a match, still unlocks."""
-    busdir = desktop.path("bus")
-    busdir.mkdir()
-    address = f"unix:path={busdir / 'sock'}"
-    desktop.spawn(["dbus-daemon", "--session", "--nofork", f"--address={address}"], log=_log("dbus"))
-    assert poll(lambda: (busdir / "sock").is_socket()), "fingerprint: bus not ready"
-    child_env = {"DBUS_SYSTEM_BUS_ADDRESS": address, "FLOOD_IN": method}
+    child_env, _bus = _private_bus(desktop, FLOOD_IN=method)
     config = OFF + 'auth { fingerprint { retry-delay-ms 100; }; }\n'
     with _fake(desktop, child_env, f"flood-{method}", "verify-no-match", "verify-match") as log:
         locker = _locker(desktop, f"fingerprint flood in {method} {i}", config, env=child_env)

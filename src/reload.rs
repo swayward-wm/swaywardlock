@@ -624,6 +624,26 @@ mod discrimination_tests {
         .unwrap();
         (config, event_loop, r)
     }
+    /// A 400x300 picture in a temp dir, as an immediately reloading background, with its decode
+    /// channel captured: (temp dir, picture, event loop, reload, decodes).
+    fn picture_fixture() -> (
+        tempfile::TempDir,
+        PathBuf,
+        calloop::EventLoop<'static, App>,
+        Reload,
+        calloop::channel::Channel<Decode>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("picture.png");
+        image::RgbaImage::new(400, 300).save(&path).unwrap();
+        let (_, event_loop, mut r) = fixture(&format!(
+            "background {{ path \"{}\"; reload-ms 0; }}",
+            path.display()
+        ));
+        let (tx, rx) = calloop::channel::channel();
+        r.decode_tx = tx;
+        (dir, path, event_loop, r, rx)
+    }
     fn loaded() -> Decode {
         Decode {
             target: None,
@@ -848,15 +868,7 @@ mod discrimination_tests {
     #[test]
     fn single_axis_growth_starts_automatic_decode() {
         for target in [(128, 24), (32, 96)] {
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("picture.png");
-            image::RgbaImage::new(400, 300).save(&path).unwrap();
-            let (_, event_loop, mut r) = fixture(&format!(
-                "background {{ path \"{}\"; reload-ms 0; }}",
-                path.display()
-            ));
-            let (tx, rx) = calloop::channel::channel();
-            r.decode_tx = tx;
+            let (_dir, _path, event_loop, mut r, rx) = picture_fixture();
             r.screens = Screens {
                 buffer: (32, 24),
                 scale: 1.,
@@ -1104,15 +1116,7 @@ mod discrimination_tests {
 
     #[test]
     fn unchanged_completion_after_growth_retries_same_file_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("picture.png");
-        image::RgbaImage::new(400, 300).save(&path).unwrap();
-        let (_, event_loop, mut r) = fixture(&format!(
-            "background {{ path \"{}\"; reload-ms 0; }}",
-            path.display()
-        ));
-        let (tx, rx) = calloop::channel::channel();
-        r.decode_tx = tx;
+        let (_dir, _path, event_loop, mut r, rx) = picture_fixture();
         r.set_screens(Screens {
             buffer: (32, 24),
             scale: 1.,
@@ -1141,15 +1145,7 @@ mod discrimination_tests {
 
     // Both actual worker errors must terminate automatic growth while keeping the old picture.
     fn failed_growth_stops(missing: bool, stale: bool) {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("picture.png");
-        image::RgbaImage::new(400, 300).save(&path).unwrap();
-        let (_, event_loop, mut r) = fixture(&format!(
-            "background {{ path \"{}\"; reload-ms 0; }}",
-            path.display()
-        ));
-        let (tx, rx) = calloop::channel::channel();
-        r.decode_tx = tx;
+        let (_dir, path, event_loop, mut r, rx) = picture_fixture();
         r.set_screens(Screens {
             buffer: (32, 24),
             scale: 1.,
@@ -1219,15 +1215,7 @@ mod discrimination_tests {
 
     #[test]
     fn stale_failed_trial_waits_then_retries_without_final_frame_loop() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("picture.png");
-        image::RgbaImage::new(400, 300).save(&path).unwrap();
-        let (_, event_loop, mut r) = fixture(&format!(
-            "background {{ path \"{}\"; reload-ms 0; }}",
-            path.display()
-        ));
-        let (tx, rx) = calloop::channel::channel();
-        r.decode_tx = tx;
+        let (_dir, _path, event_loop, mut r, rx) = picture_fixture();
         r.set_screens(Screens {
             buffer: (32, 24),
             scale: 1.,
