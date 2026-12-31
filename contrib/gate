@@ -62,6 +62,7 @@ if [ "$mode" != --slow ]; then
     step swaylock-converter env SWAYWARDLOCK="$bin" python3 contrib/test-swaylock-to-kdl.py
     step hyprlock-converter env SWAYWARDLOCK="$bin" python3 contrib/test-hyprlock-to-kdl.py
     step man python3 contrib/check-man "$bin"
+    step proxy-and-man python3 contrib/test-proxy-and-check-man.py
     # README, USING and man-page KDL snippets are what users paste into their config.
     step doc-kdl python3 contrib/check-doc-kdl "$bin"
     # The release metadata (version, tag, PKGBUILD, spec) must agree.

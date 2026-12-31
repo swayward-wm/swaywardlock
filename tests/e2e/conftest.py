@@ -90,13 +90,15 @@ def lock_env(binary, request):
     finally:
         # A second Ctrl-C or SIGTERM waits until the dir is gone, then acts.
         with lockenv.hold_signals():
-            keep = request.config.getoption("--keep-logs")
-            if keep:
-                dest = Path(keep) / request.node.name
-                dest.mkdir(parents=True, exist_ok=True)
-                for log in env.dir.glob("*.log"):
-                    shutil.copy(log, dest)
-            env.close()
+            try:
+                keep = request.config.getoption("--keep-logs")
+                if keep:
+                    dest = Path(keep) / request.node.name
+                    dest.mkdir(parents=True, exist_ok=True)
+                    for log in env.dir.glob("*.log"):
+                        shutil.copy(log, dest)
+            finally:
+                env.close()
 
 
 @pytest.hookimpl(wrapper=True)

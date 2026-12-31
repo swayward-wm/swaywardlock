@@ -19,10 +19,10 @@ Source: `swayward-wm/swayward` at `339f99e8d70c099f75aaad86dcc8b23c9cd32bd2`.
 | `crates/swayward-ui/src/render/texture.rs` | `src/render_helpers/texture.rs` | trimmed: `warn!` qualified as `tracing::warn!` |
 | `crates/swayward-ui/src/render/solid_color.rs` | `src/render_helpers/solid_color.rs` | verbatim |
 | `crates/swayward-ui/src/render/blur.rs` | `src/render_helpers/blur.rs` | trimmed: tracy spans removed, log macros qualified, paths adjusted |
-| `crates/swayward-ui/src/render/shader_element.rs` | `src/render_helpers/shader_element.rs` | trimmed: `TtyRenderer` impl and `AsGlesFrame` removed, tracy spans removed |
+| `crates/swayward-ui/src/render/shader_element.rs` | `src/render_helpers/shader_element.rs` | trimmed: `TtyRenderer` impl and `AsGlesFrame` removed, tracy spans removed; local fix for non-instanced damage batching |
 | `crates/swayward-ui/src/render/border.rs` | `src/render_helpers/border.rs` | trimmed: `TtyRenderer` impl removed, `NiriRenderer` → `GlesRenderer`, tracy spans removed |
 | `crates/swayward-ui/src/render/shadow.rs` | `src/render_helpers/shadow.rs` | trimmed: as `border.rs` |
-| `crates/swayward-ui/src/render/resources.rs` | `src/render_helpers/resources.rs` | trimmed: tracy span removed, log macros qualified |
+| `crates/swayward-ui/src/render/resources.rs` | `src/render_helpers/resources.rs` | trimmed: tracy span removed, log macros qualified, batch limit shared with `shader_element.rs` |
 | `crates/swayward-ui/src/render/offscreen.rs` (`encompassing_geo`, `create_texture`, `render_to_encompassing_texture`, `render_to_texture`, `render_elements`) | `src/render_helpers/mod.rs` | trimmed: only these functions; tracy span and sync point removed, `Transform::Normal` fixed, `Abgr8888` fixed, transparent padding and a texture size check added, elements drawn in the order given |
 | `crates/swayward-ui/src/render/shadow_geometry.rs` | `src/layout/shadow.rs` | trimmed: `NiriRenderer` → `GlesRenderer`, config paths adjusted |
 | `crates/swayward-ui/src/animation/mod.rs` | `src/animation/mod.rs` | trimmed: config paths adjusted, tracy span removed |

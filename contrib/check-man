@@ -57,9 +57,6 @@ for name in sorted(commands - documented_commands):
 for name in sorted(documented_commands - commands):
     problems.append(f"command {name} is in the man page but not in --help")
 
-for problem in problems:
-    print(f"check-man: {problem}", file=sys.stderr)
-
 scdoc = shutil.which("scdoc")
 if scdoc:
     with open(scd_path, "rb") as src:
@@ -69,6 +66,8 @@ if scdoc:
 else:
     print("check-man: scdoc not installed; syntax not checked")
 
+for problem in problems:
+    print(f"check-man: {problem}", file=sys.stderr)
 if problems:
     sys.exit(1)
 print(f"check-man: ok ({len(flags)} flags, {len(commands)} commands)")

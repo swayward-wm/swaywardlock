@@ -1021,6 +1021,14 @@ fn decode_corner_radius<S: knuffel::traits::ErrorSpan>(
     if let [only] = &node.arguments[..] {
         if let knuffel::ast::Literal::String(s) = &*only.literal {
             return if &**s == "full" {
+                if let Some(type_name) = &node.type_name {
+                    ctx.emit_error(DecodeError::unexpected(
+                        type_name,
+                        "type name",
+                        "no type name expected for this node",
+                    ));
+                }
+                arg::<_, String>(node, ctx)?;
                 Ok(None)
             } else {
                 Err(DecodeError::conversion(
@@ -1342,5 +1350,36 @@ impl<S: knuffel::traits::ErrorSpan> knuffel::Decode<S> for InputField {
             }
         }
         Ok(f)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Shape;
+
+    #[derive(knuffel::Decode)]
+    struct Config {
+        #[knuffel(child)]
+        shape: Shape,
+    }
+
+    #[test]
+    fn full_corner_radius_rejects_unexpected_node_contents() {
+        let valid =
+            knuffel::parse::<Config>("test.kdl", r#"shape { corner-radius "full"; }"#).unwrap();
+        assert!(valid.shape.corner_radius.is_none());
+
+        for node in [
+            r#"(unexpected)corner-radius "full""#,
+            r#"corner-radius "full" unexpected=true"#,
+            r#"corner-radius "full" { unexpected; }"#,
+            r#"corner-radius (unexpected)"full""#,
+        ] {
+            let config = format!("shape {{ {node}; }}");
+            assert!(
+                knuffel::parse::<Config>("test.kdl", &config).is_err(),
+                "accepted {node}"
+            );
+        }
     }
 }
