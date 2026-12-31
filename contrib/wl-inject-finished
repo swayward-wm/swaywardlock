@@ -54,9 +54,18 @@ def recv(sock):
     return data, list(fds)
 
 
+def close_fds(fds):
+    while fds:
+        os.close(fds.pop())
+
+
 def send(sock, data, fds):
+    """Forward data and consume the local file descriptors, even on send failure."""
     if fds:
-        sock.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds))])
+        try:
+            sock.sendmsg([data], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", fds))])
+        finally:
+            close_fds(fds)
     else:
         sock.sendall(data)
 
@@ -94,12 +103,13 @@ def string_at(msg, off):
 
 def serve(client):
     server = socket.socket(socket.AF_UNIX)
-    server.connect(UPSTREAM)
     requests, events = Messages(), Messages()
     registry = manager = lock = None
     injected = False
+    fds = []
     pending_fds = []
     try:
+        server.connect(UPSTREAM)
         while True:
             ready, _, _ = select.select([client, server], [], [])
             for sock in ready:
@@ -122,7 +132,8 @@ def serve(client):
                     continue
                 # Compositor to client: forward whole messages only, so `finished` can go
                 # straight after `locked`. Descriptors ride along with the next send.
-                pending_fds += fds
+                pending_fds.extend(fds)
+                fds.clear()
                 out = b""
                 for oid, op, msg in events.feed(data):
                     out += msg
@@ -133,8 +144,10 @@ def serve(client):
                         injected = True
                         if HOLD:
                             # Everything before `locked` goes now; `locked` and the rest wait.
-                            send(client, out[: -len(msg)], pending_fds)
-                            pending_fds, out = [], msg
+                            prefix = out[: -len(msg)]
+                            if prefix:
+                                send(client, prefix, pending_fds)
+                            out = msg
                             log("held locked")
                             while not os.path.exists(HOLD):
                                 time.sleep(0.02)
@@ -145,7 +158,6 @@ def serve(client):
                             log("injected finished")
                             continue
                         send(client, out, pending_fds)
-                        pending_fds, out = [], b""
                         time.sleep(1)
                         send(client, display_error(lock, "injected protocol error"), [])
                         log("injected error")
@@ -153,15 +165,18 @@ def serve(client):
                             return
                         # Keep the socket open but stop forwarding, like a compositor that has
                         # not got round to closing it.
-                        while recv(client)[0]:
-                            pass
-                        return
+                        while True:
+                            data, fds = recv(client)
+                            close_fds(fds)
+                            if not data:
+                                return
                 if out:
                     send(client, out, pending_fds)
-                    pending_fds = []
     except OSError:
         pass
     finally:
+        close_fds(fds)
+        close_fds(pending_fds)
         client.close()
         server.close()
 
