@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from lib import lockenv
-from lib import tools
 from lib.poll import alive
 
 
@@ -117,21 +116,3 @@ def desktop(lock_env):
     """A green swaybg desktop behind the lock; see LockEnv.start_desktop."""
     lock_env.start_desktop()
     return lock_env
-
-
-def _not_ported(tool):
-    def fixture():
-        tools.not_ported(tool, tools.NOT_PORTED[tool])
-
-    fixture.__doc__ = (
-        f"contrib/{tool}: arrives with the {tools.NOT_PORTED[tool]} tests; asking for it fails."
-    )
-    return pytest.fixture(name=_fixture_name(tool))(fixture)
-
-
-def _fixture_name(tool):
-    return tool.removesuffix(".c").replace("-", "_")
-
-
-for _tool in tools.NOT_PORTED:
-    globals()[_fixture_name(_tool)] = _not_ported(_tool)

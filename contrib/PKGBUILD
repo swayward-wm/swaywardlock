@@ -65,18 +65,16 @@ checkdepends=(
 # Release mode downloads the tag tarball. The release workflow rewrites this line, so keep it as
 # it is (contrib/check-release-consistency matches it exactly). Development mode builds the
 # checkout this file is in: nothing is downloaded, and cargo builds in $srcdir/target, which is
-# contrib/src/target unless BUILDDIR is set (ignored by git either way).
+# contrib/src/target unless BUILDDIR is set (ignored by git either way). _root is the tree to
+# build; development mode resolves it here, while makepkg still sits in the directory of this
+# file (the functions below run in $srcdir).
 if [ -n "${SWAYWARDLOCK_LOCAL:-}" ]; then
   source=()
   sha256sums=()
+  _root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 else
   source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/swaywardlock-v$_tagver.tar.gz")
   sha256sums=('SKIP')
-fi
-# The tree to build. Development mode resolves it now, while makepkg still sits in the directory of
-# this file; the functions below run in $srcdir.
-if [ -n "${SWAYWARDLOCK_LOCAL:-}" ]; then
-  _root=$(realpath "$(dirname "${BASH_SOURCE[0]}")/..")
 fi
 _tree() {
   # GitHub's tag tarball unpacks to <repo>-<tag>; the repository and the package are both

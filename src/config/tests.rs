@@ -907,6 +907,19 @@ fn output_match() {
     assert!(!desc.matches(Some("Dell"), None));
 }
 
+/// Every background and image path of a config, in widget order.
+fn image_paths(config: &Config) -> Vec<PathBuf> {
+    config
+        .widgets
+        .iter()
+        .filter_map(|w| match w {
+            Widget::Background(b) => b.path.clone(),
+            Widget::Image(i) => Some(i.path.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Image paths resolve against the directory of the file that names them, like `include`:
 /// the locker may chdir to / (daemonize) before it loads images.
 #[test]
@@ -925,15 +938,7 @@ fn relative_image_paths_resolve_against_the_config_dir() {
     )
     .unwrap();
     let config = Config::load(Some(&main)).unwrap();
-    let paths: Vec<_> = config
-        .widgets
-        .iter()
-        .filter_map(|w| match w {
-            Widget::Background(b) => b.path.clone(),
-            Widget::Image(i) => Some(i.path.clone()),
-            _ => None,
-        })
-        .collect();
+    let paths = image_paths(&config);
     assert_eq!(
         paths,
         [
@@ -952,15 +957,7 @@ fn relative_config_path_gives_absolute_image_paths() {
     let text = "background { path \"wall.png\"; }\nimage { path \"./face.png\"; }\n";
     for (config, dir) in [("rel.kdl", ""), ("./rel.kdl", ""), ("conf/rel.kdl", "conf")] {
         let config = Config::parse(Path::new(config), text).config.unwrap();
-        let paths: Vec<_> = config
-            .widgets
-            .iter()
-            .filter_map(|w| match w {
-                Widget::Background(b) => b.path.clone(),
-                Widget::Image(i) => Some(i.path.clone()),
-                _ => None,
-            })
-            .collect();
+        let paths = image_paths(&config);
         let dir = cwd.join(dir);
         assert_eq!(paths, [dir.join("wall.png"), dir.join("./face.png")]);
         assert!(paths.iter().all(|p| p.is_absolute()), "{paths:?}");
